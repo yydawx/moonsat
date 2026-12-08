@@ -1,6 +1,6 @@
 import {
   "moonbitlang/core/math",
-  "yapengwang/moonsat/src/bds" @bds,
+  "yydawx/moonsat/src/bds" @bds,
 }
 
 pkgtype(kind: "executable")

@@ -1,8 +1,10 @@
-name = "yapengwang/moonsat"
+name = "yydawx/moonsat"
 
 version = "0.2.0"
 
 readme = "README.md"
+
+repository = "https://github.com/yydawx/moonsat"
 
 license = "Apache-2.0"
 
