@@ -89,10 +89,20 @@ remaining physical-layer ambiguity.
 D2 (GEO navigation message) is out of scope for M1; the orbit model already
 handles GEO satellites (PRN 1..5) for positioning.
 
-## M2: demo
+## M2: geometry, DOP and demo (implemented)
 
-- Satellite visibility / GDOP over a user location and time span.
-- Sub-satellite track SVG (star ground path) as the visual demo artifact.
+Implemented modules:
+
+```
+geometry.mbt    CGCS2000 ellipsoid, ECEF <-> geodetic, local ENU, look angles
+visibility.mbt  DOP from a 4x4 normal-matrix inversion (Gauss-Jordan),
+                visibility filtering, sub-satellite points, ground tracks
+cmd/demo/       demo CLI: 24-sat MEO shell, ground tracks + sky plot + DOP table
+scripts/gen_demo.sh + scripts/split_demo.py  artifact generation
+```
+
+The demo currently uses a synthetic BDS-3-like MEO shell (3 planes x 8 slots);
+swapping in decoded broadcast ephemerides (M1) is a one-line change.
 
 ## M3: real data
 
