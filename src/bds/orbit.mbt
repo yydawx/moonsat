@@ -1,0 +1,102 @@
+// Broadcast ephemeris to satellite position, velocity and clock.
+//
+// Numerically identical to RTKLIB eph2pos()/ephpos() for BDS (SYS_CMP),
+// which lets conformance tests diff both implementations directly.
+// Time base: BDT seconds, query time `t` and `Ephemeris::toe` share it.
+
+///|
+priv struct PosClock {
+  x : Double
+  y : Double
+  z : Double
+  dts : Double
+}
+
+///|
+fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
+  if eph.a <= 0.0 {
+    return { x: 0.0, y: 0.0, z: 0.0, dts: 0.0 }
+  }
+  let tk = t - eph.toe
+  let mu = mu_bds
+  let omge = omge_bds
+  let m = eph.m0 + ((mu / (eph.a * eph.a * eph.a)).sqrt() + eph.delta_n) * tk
+  // Kepler equation, Newton iteration (same tolerance as RTKLIB).
+  let mut e = m
+  let mut ek = 0.0
+  let mut n = 0
+  while (e - ek).abs() > rtol_kepler && n < max_iter_kepler {
+    ek = e
+    e = e - (e - eph.ecc * @math.sin(e) - m) / (1.0 - eph.ecc * @math.cos(e))
+    n = n + 1
+  }
+  let sin_e = @math.sin(e)
+  let cos_e = @math.cos(e)
+  let u0 = @math.atan2((1.0 - eph.ecc * eph.ecc).sqrt() * sin_e, cos_e - eph.ecc) + eph.omega
+  let r = eph.a * (1.0 - eph.ecc * cos_e)
+  let i = eph.i0 + eph.i_dot * tk
+  let sin2u = @math.sin(2.0 * u0)
+  let cos2u = @math.cos(2.0 * u0)
+  let u = u0 + eph.cus * sin2u + eph.cuc * cos2u
+  let rr = r + eph.crs * sin2u + eph.crc * cos2u
+  let ii = i + eph.cis * sin2u + eph.cic * cos2u
+  let x = rr * @math.cos(u)
+  let y = rr * @math.sin(u)
+  let cos_i = @math.cos(ii)
+  let geo = eph.prn <= 5
+  let o = if geo {
+    eph.omega0 + eph.omega_dot * tk - omge * eph.toes
+  } else {
+    eph.omega0 + (eph.omega_dot - omge) * tk - omge * eph.toes
+  }
+  let sin_o = @math.sin(o)
+  let cos_o = @math.cos(o)
+  let xg = x * cos_o - y * cos_i * sin_o
+  let yg = x * sin_o + y * cos_i * cos_o
+  let zg = y * @math.sin(ii)
+  let xyz = if geo {
+    let sino = @math.sin(omge * tk)
+    let coso = @math.cos(omge * tk)
+    (
+      xg * coso + yg * sino * cos_5 + zg * sino * sin_5,
+      -xg * sino + yg * coso * cos_5 + zg * coso * sin_5,
+      -yg * sin_5 + zg * cos_5,
+    )
+  } else {
+    (xg, yg, zg)
+  }
+  let tck = t - eph.toc
+  let mut dts = eph.af0 + eph.af1 * tck + eph.af2 * tck * tck
+  // Relativity correction.
+  dts = dts - 2.0 * (mu * eph.a).sqrt() * eph.ecc * sin_e / (c_light * c_light)
+  { x: xyz.0, y: xyz.1, z: xyz.2, dts }
+}
+
+///|
+/// Compute satellite position (m), velocity (m/s) and clock at time `t`.
+///
+/// Velocity uses the same forward-difference scheme as RTKLIB ephpos()
+/// (step 1 ms), so results can be compared value-for-value with the
+/// oracle.
+pub fn satellite_state(eph : Ephemeris, t : Double) -> SatelliteState {
+  let p0 = eph2pos(eph, t)
+  let tt = 1.0e-3
+  let p1 = eph2pos(eph, t + tt)
+  {
+    x: p0.x,
+    y: p0.y,
+    z: p0.z,
+    vx: (p1.x - p0.x) / tt,
+    vy: (p1.y - p0.y) / tt,
+    vz: (p1.z - p0.z) / tt,
+    clock_bias: p0.dts,
+    clock_drift: (p1.dts - p0.dts) / tt,
+  }
+}
+
+///|
+/// Satellite position and clock only (no velocity).
+pub fn satellite_position(eph : Ephemeris, t : Double) -> (Double, Double, Double, Double) {
+  let p = eph2pos(eph, t)
+  (p.x, p.y, p.z, p.dts)
+}
