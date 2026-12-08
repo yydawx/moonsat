@@ -1,0 +1,529 @@
+// BDS B1I D1 navigation message decoding and encoding (ICD 5.2).
+//
+// Frame hierarchy: superframe (36000 bit / 12 min) = 24 main frames
+// (1500 bit / 30 s) = 5 subframes (300 bit / 6 s) = 10 words (30 bit).
+// Word 1: preamble (11) + reserved (4) + one BCH(15,11) codeword.
+// Words 2..10: two interleaved BCH(15,11) codewords (22 info bits each).
+//
+// Bit positions below are 1-based transmitted positions within a 300-bit
+// subframe, cross-checked against the ICD layout figures (5-8/5-9/5-10)
+// and gnss-sdr's D1 field tables.
+
+///|
+pub(all) enum D1Error {
+  BadLength(Int)
+  BadPreamble
+  BadSubframeId(Int)
+  BchUncorrectable(Int)
+}
+
+// --- constant field positions (transmitted bit, length) --------------------
+
+///|
+let p_pre : Array[(Int, Int)] = [(1, 11)]
+
+///|
+let p_fraid : Array[(Int, Int)] = [(16, 3)]
+
+///|
+let p_sow : Array[(Int, Int)] = [(19, 8), (31, 12)]
+
+// Subframe 1
+///|
+let p_sath1 : Array[(Int, Int)] = [(43, 1)]
+
+///|
+let p_aodc : Array[(Int, Int)] = [(44, 5)]
+
+///|
+let p_urai : Array[(Int, Int)] = [(49, 4)]
+
+///|
+let p_wn : Array[(Int, Int)] = [(61, 13)]
+
+///|
+let p_toc : Array[(Int, Int)] = [(74, 9), (91, 8)]
+
+///|
+let p_tgd1 : Array[(Int, Int)] = [(99, 10)]
+
+///|
+let p_tgd2 : Array[(Int, Int)] = [(109, 4), (121, 6)]
+
+///|
+let p_alpha0 : Array[(Int, Int)] = [(127, 8)]
+
+///|
+let p_alpha1 : Array[(Int, Int)] = [(135, 8)]
+
+///|
+let p_alpha2 : Array[(Int, Int)] = [(151, 8)]
+
+///|
+let p_alpha3 : Array[(Int, Int)] = [(159, 8)]
+
+///|
+let p_beta0 : Array[(Int, Int)] = [(167, 6), (181, 2)]
+
+///|
+let p_beta1 : Array[(Int, Int)] = [(183, 8)]
+
+///|
+let p_beta2 : Array[(Int, Int)] = [(191, 8)]
+
+///|
+let p_beta3 : Array[(Int, Int)] = [(199, 4), (211, 4)]
+
+///|
+let p_a2 : Array[(Int, Int)] = [(215, 11)]
+
+///|
+let p_a0 : Array[(Int, Int)] = [(226, 7), (241, 17)]
+
+///|
+let p_a1 : Array[(Int, Int)] = [(258, 5), (271, 17)]
+
+///|
+let p_aode : Array[(Int, Int)] = [(288, 5)]
+
+// Subframe 2
+///|
+let p_delta_n : Array[(Int, Int)] = [(43, 10), (61, 6)]
+
+///|
+let p_cuc : Array[(Int, Int)] = [(67, 16), (91, 2)]
+
+///|
+let p_m0 : Array[(Int, Int)] = [(93, 20), (121, 12)]
+
+///|
+let p_e : Array[(Int, Int)] = [(133, 10), (151, 22)]
+
+///|
+let p_cus : Array[(Int, Int)] = [(181, 18)]
+
+///|
+let p_crc : Array[(Int, Int)] = [(199, 4), (211, 14)]
+
+///|
+let p_crs : Array[(Int, Int)] = [(225, 8), (241, 10)]
+
+///|
+let p_sqrt_a : Array[(Int, Int)] = [(251, 12), (271, 20)]
+
+///|
+let p_toe_hi : Array[(Int, Int)] = [(291, 2)]
+
+// Subframe 3
+///|
+let p_toe_lo : Array[(Int, Int)] = [(43, 10), (61, 5)]
+
+///|
+let p_i0 : Array[(Int, Int)] = [(66, 17), (91, 15)]
+
+///|
+let p_cic : Array[(Int, Int)] = [(106, 7), (121, 11)]
+
+///|
+let p_omega_dot : Array[(Int, Int)] = [(132, 11), (151, 13)]
+
+///|
+let p_cis : Array[(Int, Int)] = [(164, 9), (181, 9)]
+
+///|
+let p_idot : Array[(Int, Int)] = [(190, 13), (211, 1)]
+
+///|
+let p_omega0 : Array[(Int, Int)] = [(212, 21), (241, 11)]
+
+///|
+let p_omega : Array[(Int, Int)] = [(252, 11), (271, 21)]
+
+///|
+pub let subframe_bits : Int = 300
+
+///|
+pub let word_bits : Int = 30
+
+///|
+pub let preamble : String = "11100010010"
+
+///|
+/// PRN 1..5 are GEO in D1 terms; D1 itself is broadcast by MEO/IGSO,
+/// the field is exposed for orbit selection only.
+pub(all) struct D1Message {
+  prn : Int
+  week : Int64
+  sow : Int64
+  urai : Int64
+  sath1 : Bool
+  aodc : Int64
+  aode : Int64
+  toc_raw : Int64
+  af0_raw : Int64
+  af1_raw : Int64
+  af2_raw : Int64
+  tgd1_raw : Int64
+  tgd2_raw : Int64
+  alpha0 : Int64
+  alpha1 : Int64
+  alpha2 : Int64
+  alpha3 : Int64
+  beta0 : Int64
+  beta1 : Int64
+  beta2 : Int64
+  beta3 : Int64
+  delta_n_raw : Int64
+  cuc_raw : Int64
+  cus_raw : Int64
+  crc_raw : Int64
+  crs_raw : Int64
+  cic_raw : Int64
+  cis_raw : Int64
+  m0_raw : Int64
+  omega0_raw : Int64
+  i0_raw : Int64
+  omega_raw : Int64
+  omega_dot_raw : Int64
+  idot_raw : Int64
+  sqrt_a_raw : Int64
+  ecc_raw : Int64
+  toe_raw : Int64
+}
+
+// ---------------------------------------------------------------------------
+// Word-level BCH normalisation.
+// ---------------------------------------------------------------------------
+
+///|
+/// Read a 15-bit codeword assembled from local word positions (1-based).
+fn read_cw(bits : BitVec, base : Int, positions : Array[Int]) -> Int {
+  let mut v = 0
+  for p in positions {
+    let bit = bits.get(base + p - 1)
+    v = (v << 1) | (if bit { 1 } else { 0 })
+  }
+  v
+}
+
+///|
+fn write_cw(bits : BitVec, base : Int, positions : Array[Int], cw : Int) -> Unit {
+  let n = positions.length()
+  for i, p in positions {
+    let bit = ((cw >> (n - 1 - i)) & 1) == 1
+    bits.set(base + p - 1, bit)
+  }
+}
+
+///|
+let cw1_pos : Array[Int] = [
+  1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29,
+]
+
+///|
+let cw2_pos : Array[Int] = [
+  2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30,
+]
+
+///|
+let word1_cw_pos : Array[Int] = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+
+///|
+/// Verify and single-bit-correct all BCH codewords of a 300-bit subframe.
+/// Returns a normalized copy (info bits corrected) or an error.
+pub fn normalize_subframe(bits : BitVec) -> Result[BitVec, D1Error] {
+  let n = bits.length()
+  if n != subframe_bits {
+    return Err(BadLength(n))
+  }
+  let out = BitVec::new(n)
+  for i in 1..=n {
+    out.set(i, bits.get(i))
+  }
+  // Word 1: single codeword over transmitted bits 16..30.
+  let cw = read_cw(out, 1, word1_cw_pos)
+  let (fixed, ok) = bch15_correct(cw)
+  if !ok {
+    return Err(BchUncorrectable(1))
+  }
+  write_cw(out, 1, word1_cw_pos, fixed)
+  // Words 2..10: two interleaved codewords each.
+  for w in 2..=10 {
+    let base = (w - 1) * word_bits
+    let cw1 = read_cw(out, base + 1, cw1_pos)
+    let cw2 = read_cw(out, base + 1, cw2_pos)
+    let (f1, ok1) = bch15_correct(cw1)
+    let (f2, ok2) = bch15_correct(cw2)
+    if !ok1 || !ok2 {
+      return Err(BchUncorrectable(w))
+    }
+    write_cw(out, base + 1, cw1_pos, f1)
+    write_cw(out, base + 1, cw2_pos, f2)
+  }
+  Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// Header + field extraction.
+// ---------------------------------------------------------------------------
+
+///|
+pub(all) struct SubframeHeader {
+  id : Int
+  sow : Int64
+}
+
+///|
+pub fn decode_header(bits : BitVec) -> Result[SubframeHeader, D1Error] {
+  if bits.length() != subframe_bits {
+    return Err(BadLength(bits.length()))
+  }
+  if bits.get_unsigned(p_pre) != 0b11100010010L {
+    return Err(BadPreamble)
+  }
+  let id = bits.get_unsigned(p_fraid)
+  if id < 1L || id > 5L {
+    return Err(BadSubframeId(id.to_int()))
+  }
+  Ok({ id: id.to_int(), sow: bits.get_unsigned(p_sow) })
+}
+
+///|
+fn check_id(hdr : SubframeHeader, want : Int) -> Result[Unit, D1Error] {
+  if hdr.id != want {
+    return Err(BadSubframeId(hdr.id))
+  }
+  Ok(())
+}
+
+///|
+pub(all) struct Sf1 {
+  sow : Int64
+  sath1 : Bool
+  aodc : Int64
+  urai : Int64
+  week : Int64
+  toc_raw : Int64
+  tgd1_raw : Int64
+  tgd2_raw : Int64
+  alpha0 : Int64
+  alpha1 : Int64
+  alpha2 : Int64
+  alpha3 : Int64
+  beta0 : Int64
+  beta1 : Int64
+  beta2 : Int64
+  beta3 : Int64
+  af2_raw : Int64
+  af0_raw : Int64
+  af1_raw : Int64
+  aode : Int64
+}
+
+///|
+pub fn decode_sf1(bits : BitVec) -> Result[Sf1, D1Error] {
+  match decode_header(bits) {
+    Err(e) => Err(e)
+    Ok(hdr) =>
+      match check_id(hdr, 1) {
+        Err(e) => Err(e)
+        Ok(_) =>
+          Ok({
+            sow: hdr.sow,
+            sath1: bits.get_unsigned(p_sath1) == 1L,
+            aodc: bits.get_unsigned(p_aodc),
+            urai: bits.get_unsigned(p_urai),
+            week: bits.get_unsigned(p_wn),
+            toc_raw: bits.get_unsigned(p_toc),
+            tgd1_raw: bits.get_signed(p_tgd1),
+            tgd2_raw: bits.get_signed(p_tgd2),
+            alpha0: bits.get_signed(p_alpha0),
+            alpha1: bits.get_signed(p_alpha1),
+            alpha2: bits.get_signed(p_alpha2),
+            alpha3: bits.get_signed(p_alpha3),
+            beta0: bits.get_signed(p_beta0),
+            beta1: bits.get_signed(p_beta1),
+            beta2: bits.get_signed(p_beta2),
+            beta3: bits.get_signed(p_beta3),
+            af2_raw: bits.get_signed(p_a2),
+            af0_raw: bits.get_signed(p_a0),
+            af1_raw: bits.get_signed(p_a1),
+            aode: bits.get_unsigned(p_aode),
+          })
+      }
+  }
+}
+
+///|
+pub(all) struct Sf2 {
+  sow : Int64
+  delta_n_raw : Int64
+  cuc_raw : Int64
+  m0_raw : Int64
+  ecc_raw : Int64
+  cus_raw : Int64
+  crc_raw : Int64
+  crs_raw : Int64
+  sqrt_a_raw : Int64
+  toe_hi : Int64
+}
+
+///|
+pub fn decode_sf2(bits : BitVec) -> Result[Sf2, D1Error] {
+  match decode_header(bits) {
+    Err(e) => Err(e)
+    Ok(hdr) =>
+      match check_id(hdr, 2) {
+        Err(e) => Err(e)
+        Ok(_) =>
+          Ok({
+            sow: hdr.sow,
+            delta_n_raw: bits.get_signed(p_delta_n),
+            cuc_raw: bits.get_signed(p_cuc),
+            m0_raw: bits.get_signed(p_m0),
+            ecc_raw: bits.get_unsigned(p_e),
+            cus_raw: bits.get_signed(p_cus),
+            crc_raw: bits.get_signed(p_crc),
+            crs_raw: bits.get_signed(p_crs),
+            sqrt_a_raw: bits.get_unsigned(p_sqrt_a),
+            toe_hi: bits.get_unsigned(p_toe_hi),
+          })
+      }
+  }
+}
+
+///|
+pub(all) struct Sf3 {
+  sow : Int64
+  toe_lo : Int64
+  i0_raw : Int64
+  cic_raw : Int64
+  omega_dot_raw : Int64
+  cis_raw : Int64
+  idot_raw : Int64
+  omega0_raw : Int64
+  omega_raw : Int64
+}
+
+///|
+pub fn decode_sf3(bits : BitVec) -> Result[Sf3, D1Error] {
+  match decode_header(bits) {
+    Err(e) => Err(e)
+    Ok(hdr) =>
+      match check_id(hdr, 3) {
+        Err(e) => Err(e)
+        Ok(_) =>
+          Ok({
+            sow: hdr.sow,
+            toe_lo: bits.get_unsigned(p_toe_lo),
+            i0_raw: bits.get_signed(p_i0),
+            cic_raw: bits.get_signed(p_cic),
+            omega_dot_raw: bits.get_signed(p_omega_dot),
+            cis_raw: bits.get_signed(p_cis),
+            idot_raw: bits.get_signed(p_idot),
+            omega0_raw: bits.get_signed(p_omega0),
+            omega_raw: bits.get_signed(p_omega),
+          })
+      }
+  }
+}
+
+///|
+/// Assemble the three basic-navigation subframes into one message.
+pub fn decode_d1(
+  sf1_bits : BitVec,
+  sf2_bits : BitVec,
+  sf3_bits : BitVec,
+  prn : Int,
+) -> Result[D1Message, D1Error] {
+  match normalize_subframe(sf1_bits) {
+    Err(e) => Err(e)
+    Ok(b1) =>
+      match normalize_subframe(sf2_bits) {
+        Err(e) => Err(e)
+        Ok(b2) =>
+          match normalize_subframe(sf3_bits) {
+            Err(e) => Err(e)
+            Ok(b3) =>
+              match decode_sf1(b1) {
+                Err(e) => Err(e)
+                Ok(sf1) =>
+                  match decode_sf2(b2) {
+                    Err(e) => Err(e)
+                    Ok(sf2) =>
+                      match decode_sf3(b3) {
+                        Err(e) => Err(e)
+                        Ok(sf3) =>
+                          Ok({
+                            prn,
+                            week: sf1.week,
+                            sow: sf1.sow,
+                            urai: sf1.urai,
+                            sath1: sf1.sath1,
+                            aodc: sf1.aodc,
+                            aode: sf1.aode,
+                            toc_raw: sf1.toc_raw,
+                            af0_raw: sf1.af0_raw,
+                            af1_raw: sf1.af1_raw,
+                            af2_raw: sf1.af2_raw,
+                            tgd1_raw: sf1.tgd1_raw,
+                            tgd2_raw: sf1.tgd2_raw,
+                            alpha0: sf1.alpha0,
+                            alpha1: sf1.alpha1,
+                            alpha2: sf1.alpha2,
+                            alpha3: sf1.alpha3,
+                            beta0: sf1.beta0,
+                            beta1: sf1.beta1,
+                            beta2: sf1.beta2,
+                            beta3: sf1.beta3,
+                            delta_n_raw: sf2.delta_n_raw,
+                            cuc_raw: sf2.cuc_raw,
+                            cus_raw: sf2.cus_raw,
+                            crc_raw: sf2.crc_raw,
+                            crs_raw: sf2.crs_raw,
+                            cic_raw: sf3.cic_raw,
+                            cis_raw: sf3.cis_raw,
+                            m0_raw: sf2.m0_raw,
+                            omega0_raw: sf3.omega0_raw,
+                            i0_raw: sf3.i0_raw,
+                            omega_raw: sf3.omega_raw,
+                            omega_dot_raw: sf3.omega_dot_raw,
+                            idot_raw: sf3.idot_raw,
+                            sqrt_a_raw: sf2.sqrt_a_raw,
+                            ecc_raw: sf2.ecc_raw,
+                            toe_raw: (sf2.toe_hi << 15) | sf3.toe_lo,
+                          })
+                      }
+                  }
+              }
+          }
+      }
+  }
+}
+
+///|
+/// Scan a raw bit stream for D1 subframes starting at the 11-bit preamble
+/// (11100010010) and return each aligned 300-bit subframe.
+pub fn split_subframes(raw : BitVec) -> Array[BitVec] {
+  let out : Array[BitVec] = []
+  let pre = 0b11100010010
+  let n = raw.length()
+  let mut i = 1
+  while i + subframe_bits - 1 <= n {
+    let mut window = 0
+    for j in 0..<11 {
+      window = (window << 1) | (if raw.get(i + j) { 1 } else { 0 })
+    }
+    if window == pre {
+      let sf = BitVec::new(subframe_bits)
+      for j in 0..<subframe_bits {
+        sf.set(j + 1, raw.get(i + j))
+      }
+      out.push(sf)
+      i = i + subframe_bits
+    } else {
+      i = i + 1
+    }
+  }
+  out
+}
