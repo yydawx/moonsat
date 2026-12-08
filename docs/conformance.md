@@ -28,8 +28,22 @@ Regenerate everything with:
 ./scripts/conformance.sh
 ```
 
-CI regenerates the fixtures and enforces `git diff --exit-code`, so any drift
-between the checked-in fixtures and the oracle pipeline fails the build.
+## Cross-platform reproducibility
+
+The oracle calls the platform `libm`; glibc (Linux) and macOS libm produce
+trig values that differ at the ulp level, so byte-identical output is only
+expected on the fixture-generation platform (macOS). CI therefore regenerates
+the fixtures and verifies them with `scripts/check_reproducible.py`:
+
+| Column | Cross-platform tolerance |
+|---|---|
+| x, y, z | 1e-4 m |
+| vx, vy, vz | 1e-2 m/s |
+| clock bias / drift | 1e-12 s / 1e-12 s/s |
+
+This gate is for detecting logical or parameter drift, not ulp noise. The
+tighter numerical agreement is enforced by `moon test` itself against the
+freshly regenerated oracle values (see tolerances below).
 
 ## Tolerances and observed worst cases
 

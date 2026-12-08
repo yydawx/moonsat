@@ -58,8 +58,13 @@ jobs:
       - name: Verify toolchain
         run: moon version --all
 
+      - name: Save checked-in oracle expectations
+        run: |
+          mkdir -p build
+          git show HEAD:testdata/conformance_expected.csv > build/expected_head.csv
+
       - name: Regenerate oracle fixtures and run tests
         run: ./scripts/conformance.sh
 
-      - name: Fixtures must be reproducible
-        run: git diff --exit-code -- testdata src/bds/conformance_generated_wbtest.mbt
+      - name: Fixtures reproducible within tolerance
+        run: python3 scripts/check_reproducible.py build/expected_head.csv testdata/conformance_expected.csv

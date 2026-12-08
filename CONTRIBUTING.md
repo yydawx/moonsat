@@ -17,7 +17,9 @@ moon test
 
 4. Generated files (`testdata/*.csv`,
    `src/bds/conformance_generated_wbtest.mbt`) must be regenerated and
-   committed together with source changes; CI rejects drift.
+   committed together with source changes. CI regenerates the fixtures and
+   verifies them within numerical tolerance (`scripts/check_reproducible.py`),
+   because the C oracle inherits platform libm ulp differences.
 
 ## Ground rules
 
