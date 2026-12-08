@@ -103,3 +103,20 @@ pub fn BitVec::to_string(self : BitVec) -> String {
   }
   sb.to_string()
 }
+
+///|
+/// Hex string of the bit vector, MSB-first, padded to whole nibbles.
+pub fn BitVec::to_hex(self : BitVec) -> String {
+  let sb = StringBuilder()
+  let n = self.length()
+  let mut i = 1
+  while i <= n {
+    let mut v = 0
+    for _ in 0..<4 {
+      v = (v << 1) | (if i <= n && self.get(i) { 1 } else { 0 })
+      i = i + 1
+    }
+    sb.write_string("0123456789abcdef"[v].to_string())
+  }
+  sb.to_string()
+}

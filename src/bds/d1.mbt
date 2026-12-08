@@ -527,3 +527,57 @@ pub fn split_subframes(raw : BitVec) -> Array[BitVec] {
   }
   out
 }
+
+///|
+/// Public field description for documentation, tooling and the web demo.
+pub(all) struct FieldSpec {
+  name : String
+  sf : Int
+  segs : Array[(Int, Int)]
+}
+
+///|
+/// Bit layout of the key D1 fields (transmitted 1-based positions).
+pub fn d1_field_specs() -> Array[FieldSpec] {
+  [
+    { name: "Pre", sf: 1, segs: p_pre },
+    { name: "FraID", sf: 1, segs: p_fraid },
+    { name: "SOW", sf: 1, segs: p_sow },
+    { name: "SatH1", sf: 1, segs: p_sath1 },
+    { name: "AODC", sf: 1, segs: p_aodc },
+    { name: "URAI", sf: 1, segs: p_urai },
+    { name: "WN", sf: 1, segs: p_wn },
+    { name: "t_oc", sf: 1, segs: p_toc },
+    { name: "TGD1", sf: 1, segs: p_tgd1 },
+    { name: "TGD2", sf: 1, segs: p_tgd2 },
+    { name: "α0", sf: 1, segs: p_alpha0 },
+    { name: "α1", sf: 1, segs: p_alpha1 },
+    { name: "α2", sf: 1, segs: p_alpha2 },
+    { name: "α3", sf: 1, segs: p_alpha3 },
+    { name: "β0", sf: 1, segs: p_beta0 },
+    { name: "β1", sf: 1, segs: p_beta1 },
+    { name: "β2", sf: 1, segs: p_beta2 },
+    { name: "β3", sf: 1, segs: p_beta3 },
+    { name: "a2", sf: 1, segs: p_a2 },
+    { name: "a0", sf: 1, segs: p_a0 },
+    { name: "a1", sf: 1, segs: p_a1 },
+    { name: "AODE", sf: 1, segs: p_aode },
+    { name: "Δn", sf: 2, segs: p_delta_n },
+    { name: "Cuc", sf: 2, segs: p_cuc },
+    { name: "M0", sf: 2, segs: p_m0 },
+    { name: "e", sf: 2, segs: p_e },
+    { name: "Cus", sf: 2, segs: p_cus },
+    { name: "Crc", sf: 2, segs: p_crc },
+    { name: "Crs", sf: 2, segs: p_crs },
+    { name: "√A", sf: 2, segs: p_sqrt_a },
+    { name: "t_oe(hi)", sf: 2, segs: p_toe_hi },
+    { name: "t_oe(lo)", sf: 3, segs: p_toe_lo },
+    { name: "i0", sf: 3, segs: p_i0 },
+    { name: "Cic", sf: 3, segs: p_cic },
+    { name: "Ωdot", sf: 3, segs: p_omega_dot },
+    { name: "Cis", sf: 3, segs: p_cis },
+    { name: "IDOT", sf: 3, segs: p_idot },
+    { name: "Ω0", sf: 3, segs: p_omega0 },
+    { name: "ω", sf: 3, segs: p_omega },
+  ]
+}

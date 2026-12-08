@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>moonsat · 北斗星历演示</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="bg-aurora"></div>
+<main class="page">
+
+  <header class="hero">
+    <div class="hero-left">
+      <div class="badge">MoonBit × 北斗 B1I</div>
+      <h1>moonsat <span class="thin">星历 · 电文 · 轨道</span></h1>
+      <p class="sub">用 MoonBit 从 B1I 电文一路算到卫星坐标 —— 24 星轨道、天顶图与 GDOP、D1 帧位级浏览器，全部数据由 MoonBit 侧预计算。</p>
+      <div class="chips">
+        <a class="chip" href="https://github.com/yydawx/moonsat" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="chip" href="https://mooncakes.io/docs/yydawx/moonsat" target="_blank" rel="noreferrer">mooncakes</a>
+        <span class="chip ghost">ICD B1I 3.0</span>
+        <span class="chip ghost">RTKLIB Δ 3.0e-7 m</span>
+        <span class="chip ghost">21 tests · CI</span>
+      </div>
+    </div>
+    <div class="clock-card">
+      <div class="clock-label">仿真时刻（BDT 周内秒）</div>
+      <div class="clock-time" id="clock">--:--</div>
+      <div class="clock-sub" id="clockSub">--</div>
+      <div class="controls">
+        <button id="play" class="btn primary" aria-label="播放/暂停">▶ 播放</button>
+        <input id="slider" class="slider" type="range" min="0" max="144" step="1" value="72" />
+      </div>
+    </div>
+  </header>
+
+  <section class="grid">
+    <article class="card wide">
+      <div class="card-head">
+        <h2>星下点轨迹 <span class="tag">24 h · 3 面 × 8 星</span></h2>
+        <div class="legend" id="planeLegend"></div>
+      </div>
+      <div class="canvas-wrap map-wrap">
+        <canvas id="map"></canvas>
+        <div class="tooltip" id="mapTip"></div>
+      </div>
+      <p class="hint">点悬停查看星下点；轨迹按轨道面着色，亮线为近 3 小时拖尾。</p>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>天顶图 &amp; GDOP <span class="tag">@ 北京</span></h2>
+        <select id="mask" class="select" aria-label="截止仰角">
+          <option value="0">截止 0°</option>
+          <option value="5" selected>截止 5°</option>
+          <option value="10">截止 10°</option>
+        </select>
+      </div>
+      <div class="sky-row">
+        <div class="canvas-wrap sky-wrap"><canvas id="sky"></canvas></div>
+        <div class="sky-side">
+          <div class="metric-row">
+            <div class="metric"><span id="gdop">--</span><label>GDOP</label></div>
+            <div class="metric"><span id="hdop">--</span><label>HDOP</label></div>
+            <div class="metric"><span id="vdop">--</span><label>VDOP</label></div>
+            <div class="metric"><span id="nvis">--</span><label>可见</label></div>
+          </div>
+          <canvas id="spark" class="spark"></canvas>
+          <div class="chips small" id="visList"></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card wide">
+      <div class="card-head">
+        <h2>D1 电文帧浏览器 <span class="tag">3 × 300 bit · BCH(15,11,1)</span></h2>
+        <div class="chain">
+          <span>电文位流</span><i>→</i><span>BCH 校验</span><i>→</i><span>字段</span><i>→</i><span>星历</span><i>→</i><span>轨道</span>
+        </div>
+      </div>
+      <div class="frame-explorer">
+        <div class="sf-rows" id="sfRows"></div>
+        <aside class="field-panel" id="fieldPanel">
+          <div class="panel-empty">悬停或点击任一位域查看解码细节</div>
+        </aside>
+      </div>
+      <div class="hex-block">
+        <div class="hex-label">900 bit 十六进制（SF1 · SF2 · SF3）</div>
+        <code id="hexText"></code>
+      </div>
+    </article>
+  </section>
+
+  <footer class="foot">
+    <span>moonsat · pure MoonBit · BDS B1I D1 → ECEF</span>
+    <span class="dot">·</span>
+    <span>24 星为合成 MEO 构型，星历数据由库预计算</span>
+  </footer>
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

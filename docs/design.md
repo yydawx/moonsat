@@ -104,6 +104,14 @@ scripts/gen_demo.sh + scripts/split_demo.py  artifact generation
 The demo currently uses a synthetic BDS-3-like MEO shell (3 planes x 8 slots);
 swapping in decoded broadcast ephemerides (M1) is a one-line change.
 
+## Web demo (implemented)
+
+`cmd/web` precomputes everything the static page needs (145 frames x 24
+satellites of ground tracks and sky arcs, a DOP series, and the D1 sample
+frame with field layouts) and emits `web/data.js`; `web/` is plain
+HTML/CSS/JS with no dependencies. Regenerate with `scripts/gen_web.sh`,
+serve with `scripts/serve_web.sh`.
+
 ## M3: real data
 
 - Fixtures from a captured B1I bit stream (source to be confirmed); until

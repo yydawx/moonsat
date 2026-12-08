@@ -81,6 +81,21 @@ let subframes = split_subframes(raw_bits)
 > `Ephemeris::a` is the semi-major axis in metres. The transmitted `sqrtA`
 > field must be squared before filling it (matching RTKLIB's convention).
 
+## Web demo
+
+A zero-dependency static demo lives in `web/` (data is precomputed by
+`cmd/web` and checked in):
+
+```bash
+./scripts/serve_web.sh        # http://127.0.0.1:8765
+./scripts/gen_web.sh          # regenerate web/data.js from MoonBit
+```
+
+- animated ground-track map with a shared 24 h clock
+- sky plot + GDOP timeline for Beijing (mask selectable)
+- D1 frame explorer: bit-level field layout, raw -> physical values, BCH
+  parity visualisation
+
 ## Scope and non-goals
 
 - Scope: BDS broadcast ephemeris orbit/clock model, B1I D1 message decoding.
