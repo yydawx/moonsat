@@ -6,7 +6,7 @@ const N = D.meta.n;
 const STEP = D.meta.step;
 const T0 = D.meta.t0;
 const OBS = { lat: D.meta.lat, lon: D.meta.lon };
-const PLANES = ["#e5738f", "#63a583", "#6f8fd8"];
+const PLANES = ["#f5a04b", "#4368d9", "#66a9ea"];
 const PLANE_NAMES = ["A", "B", "C"];
 const SATS = D.sats.map((s) => ({
   prn: s[0],
@@ -237,7 +237,7 @@ function drawSky() {
   // mask ring
   if (mask > 0) {
     ctx.setLineDash([3, 5]);
-    ctx.strokeStyle = "rgba(91, 124, 250, 0.45)";
+    ctx.strokeStyle = "rgba(245, 160, 75, 0.55)";
     ctx.beginPath();
     ctx.arc(cx, cy, R * (1 - mask / 90), 0, Math.PI * 2);
     ctx.stroke();
@@ -302,7 +302,14 @@ function currentDop() {
 
 function updateMetrics() {
   const [t, nvis, gdop, hdop, vdop] = currentDop();
-  $("gdop").textContent = gdop == null ? "--" : gdop.toFixed(2);
+  const gdopEl = $("gdop");
+  if (gdop == null) {
+    gdopEl.textContent = "--";
+    gdopEl.style.color = "";
+  } else {
+    gdopEl.textContent = gdop.toFixed(2);
+    gdopEl.style.color = gdop < 2 ? "#2f9e6a" : gdop < 5 ? "#d9822b" : "#d64545";
+  }
   $("hdop").textContent = hdop == null ? "--" : hdop.toFixed(2);
   $("vdop").textContent = vdop == null ? "--" : vdop.toFixed(2);
   $("nvis").textContent = nvis;
@@ -349,15 +356,15 @@ function drawSpark() {
       ctx.lineTo(x, y);
     }
   }
-  ctx.strokeStyle = "rgba(91,124,250,0.85)";
+  ctx.strokeStyle = "rgba(79,124,247,0.9)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.lineTo(X(N - 1), h - 2);
   ctx.lineTo(X(0), h - 2);
   ctx.closePath();
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, "rgba(91,124,250,0.22)");
-  grad.addColorStop(1, "rgba(91,124,250,0.02)");
+  grad.addColorStop(0, "rgba(79,124,247,0.22)");
+  grad.addColorStop(1, "rgba(245,160,75,0.05)");
   ctx.fillStyle = grad;
   ctx.fill();
 
@@ -370,7 +377,7 @@ function drawSpark() {
   ctx.lineTo(X(idx), h - 2);
   ctx.stroke();
   if (v != null) {
-    ctx.fillStyle = "#5b7cfa";
+    ctx.fillStyle = "#f5a04b";
     ctx.beginPath();
     ctx.arc(X(idx), Y(v), 3, 0, Math.PI * 2);
     ctx.fill();
@@ -384,11 +391,11 @@ function drawSpark() {
 /* ---------------- D1 frame explorer ---------------- */
 
 const FIELD_COLORS = {
-  header: "#9db4f5",
-  status: "#f5d9a8",
-  clock: "#f2b8c6",
-  iono: "#b9e0cf",
-  ephem: "#d9c7f0",
+  header: "#a7bdf5",
+  status: "#f6d9a8",
+  clock: "#f4c09a",
+  iono: "#bcd9f2",
+  ephem: "#c9cdfa",
 };
 
 function fieldCategory(name) {

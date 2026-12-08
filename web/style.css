@@ -6,7 +6,11 @@
   --card: rgba(255, 255, 255, 0.86);
   --shadow: 0 18px 50px -24px rgba(30, 41, 80, 0.28);
   --radius: 20px;
-  --accent: #5b7cfa;
+  --accent: #4f7cf7;
+  --blue: #4f7cf7;
+  --blue-deep: #3f5fd6;
+  --orange: #f5a04b;
+  --orange-deep: #d97a2b;
   --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 
@@ -18,9 +22,9 @@ body {
   font-family: -apple-system, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
   color: var(--ink);
   background:
-    radial-gradient(1100px 520px at 12% -8%, rgba(122, 162, 255, 0.20), transparent 60%),
-    radial-gradient(900px 480px at 96% 0%, rgba(255, 176, 205, 0.18), transparent 55%),
-    radial-gradient(900px 600px at 50% 110%, rgba(126, 214, 190, 0.16), transparent 60%),
+    radial-gradient(1100px 520px at 12% -8%, rgba(101, 143, 255, 0.22), transparent 60%),
+    radial-gradient(900px 480px at 96% 0%, rgba(255, 172, 96, 0.20), transparent 55%),
+    radial-gradient(900px 600px at 50% 110%, rgba(255, 205, 150, 0.14), transparent 60%),
     var(--bg);
   min-height: 100vh;
 }
@@ -29,7 +33,7 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(600px 200px at 70% 20%, rgba(91, 124, 250, 0.06), transparent 70%);
+  background: radial-gradient(600px 200px at 70% 20%, rgba(255, 170, 90, 0.07), transparent 70%);
 }
 
 .page {
@@ -56,9 +60,9 @@ body {
   display: inline-block;
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: #5064c8;
-  background: rgba(91, 124, 250, 0.10);
-  border: 1px solid rgba(91, 124, 250, 0.18);
+  color: #b06a22;
+  background: rgba(245, 160, 75, 0.12);
+  border: 1px solid rgba(245, 160, 75, 0.22);
   padding: 4px 10px;
   border-radius: 999px;
   margin-bottom: 12px;
@@ -127,11 +131,15 @@ h1 .thin { font-weight: 340; color: var(--muted); font-size: 22px; margin-left: 
   font-family: inherit;
   transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
-.btn.primary { background: linear-gradient(135deg, #6d8bff, #5b7cfa); color: white; box-shadow: 0 10px 20px -12px rgba(91, 124, 250, 0.7); }
+.btn.primary {
+  background: linear-gradient(135deg, #5b7cfa 0%, #6d8bff 45%, #f5a04b 100%);
+  color: white;
+  box-shadow: 0 10px 20px -12px rgba(91, 124, 250, 0.55);
+}
 .btn.primary:hover { transform: translateY(-1px); }
 .btn:active { transform: scale(0.98); }
 
-.slider { flex: 1; accent-color: var(--accent); height: 4px; cursor: pointer; }
+.slider { flex: 1; accent-color: var(--orange); height: 4px; cursor: pointer; }
 
 /* ---------- layout ---------- */
 
@@ -225,7 +233,7 @@ canvas { width: 100%; height: 100%; display: block; }
 /* ---------- frame explorer ---------- */
 
 .chain { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.chain i { font-style: normal; color: rgba(91, 124, 250, 0.7); }
+.chain i { font-style: normal; color: rgba(245, 160, 75, 0.85); }
 
 .frame-explorer { display: flex; gap: 16px; }
 .sf-rows { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
