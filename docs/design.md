@@ -53,7 +53,7 @@ emit_fixture.py ──► src/bds/conformance_generated_wbtest.mbt
 - Velocity/clock drift: forward difference with `tt = 1e-3 s`, identical to
   RTKLIB `ephpos()`, so the oracle and we share the same definition.
 
-## M1: B1I D1 navigation message decoding
+## M1: B1I D1 navigation message decoding (implemented)
 
 Public ICD: <http://www.beidou.gov.cn/xt/gfxz/201902/P020190227592987952674.pdf>
 (verify every structure detail against the ICD text before implementing).
@@ -68,14 +68,26 @@ Working notes (to be re-verified against the ICD during M1):
 - Bit ordering, preamble, parity/encoding must follow the ICD exactly; the
   decoder should be round-trip tested against an encoder that we also write.
 
-Planned modules:
+Implemented modules:
 
 ```
-frame.mbt     bit reader, preamble search, word parity, field extraction
-ephemeris.mbt raw fields -> physical units (scale factors) -> Ephemeris
-time.mbt      BDT week/second-of-week, toe matching (ICD selection rules)
-almanac.mbt   almanac decoding (lower priority)
+bits.mbt      MSB-first bit vector, ICD 1-based positions, signed/unsigned fields
+bch.mbt       BCH(15,11,1): polynomial encode/syndrome/single-bit correction
+d1.mbt        preamble sync, word de-interleaving, SF1/SF2/SF3 field extraction,
+              D1Message assembly, raw-stream subframe splitting
+d1_encode.mbt inverse encoder (round-trip tests) and raw -> physical units
 ```
+
+Verification: all 2048 codewords × 15 error positions for BCH; encoder/decoder
+round-trip for every field; single-bit error correction; preamble / FraID /
+length rejection; prefix-junk stream splitting. Field positions are
+cross-checked against the ICD layout figures (5-8/5-9/5-10) and the public
+gnss-sdr D1 field tables. The parity convention is the polynomial remainder
+definition of the ICD divider; a real captured bit stream (M3) will pin any
+remaining physical-layer ambiguity.
+
+D2 (GEO navigation message) is out of scope for M1; the orbit model already
+handles GEO satellites (PRN 1..5) for positioning.
 
 ## M2: demo
 

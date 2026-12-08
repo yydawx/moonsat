@@ -15,9 +15,9 @@ against RTKLIB** in a seeded differential conformance suite.
 | Milestone | Content | Status |
 |---|---|---|
 | M0 | Broadcast ephemeris → position / velocity / clock (RTKLIB-conformant) | ✅ |
-| M1 | B1I D1 navigation message decoding (frame sync, word parity, field extraction) | 🚧 next |
+| M1 | B1I D1 navigation decoding: preamble sync, BCH(15,11) + interleaving, field extraction, encoder round-trip | ✅ |
 | M2 | Visibility / GDOP and sub-satellite track SVG demo | planned |
-| M3 | Real captured B1I bit-stream fixtures | planned |
+| M3 | Real captured B1I bit-stream fixtures; D2 (GEO) message decoding | planned |
 
 ## Conformance
 
@@ -50,6 +50,15 @@ let eph : Ephemeris = {
   toe: 3600.0, toes: 3600.0, toc: 3600.0, af0: 1e-5, af1: 0.0, af2: 0.0,
 }
 let st = satellite_state(eph, 3600.0)   // ECEF m / m/s / s
+```
+
+D1 navigation message decoding (subframe level):
+
+```moonbit
+let msg = decode_d1(sf1_bits, sf2_bits, sf3_bits, prn=11)  // Result[D1Message, D1Error]
+let eph = msg.to_ephemeris()                                // ICD scale factors applied
+// or scan a raw stream for preambles first:
+let subframes = split_subframes(raw_bits)
 ```
 
 > `Ephemeris::a` is the semi-major axis in metres. The transmitted `sqrtA`
