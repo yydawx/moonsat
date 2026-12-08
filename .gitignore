@@ -6,4 +6,4 @@ build/
 *.so
 *.dylib
 .DS_Store
-src/bds/pkg.generated.mbti
+pkg.generated.mbti
