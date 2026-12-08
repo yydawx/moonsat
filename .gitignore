@@ -1,0 +1,9 @@
+_build/
+build/
+.mooncakes/
+*.o
+*.a
+*.so
+*.dylib
+.DS_Store
+src/bds/pkg.generated.mbti
