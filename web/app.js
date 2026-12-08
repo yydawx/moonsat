@@ -17,7 +17,8 @@ const SATS = D.sats.map((s) => ({
   el: s[5],
 }));
 
-let idx = 72;
+let pos = 72; // fractional frame cursor for smooth playback
+let idx = 72; // integer frame index for lookups
 let playing = false;
 let mask = 5;
 let pinnedField = null;
@@ -506,26 +507,25 @@ function render() {
   updateMetrics();
 }
 
-let lastTick = performance.now();
-function tick(now) {
-  if (playing) {
-    const dt = (now - lastTick) / 1000;
-    idx = (idx + dt * 6) % N;
-    idx = Math.floor(idx) % N;
-    render();
+// setInterval instead of requestAnimationFrame: keeps the clock moving even
+// when the tab is backgrounded (rAF is fully suspended in hidden tabs).
+setInterval(() => {
+  if (!playing) {
+    return;
   }
-  lastTick = now;
-  requestAnimationFrame(tick);
-}
+  pos = (pos + 0.05 * 6) % N; // 6 frames/s => full day in 24 s
+  idx = Math.floor(pos) % N;
+  render();
+}, 50);
 
 $("play").addEventListener("click", () => {
   playing = !playing;
   $("play").textContent = playing ? "⏸ 暂停" : "▶ 播放";
-  lastTick = performance.now();
 });
 
 $("slider").addEventListener("input", (ev) => {
-  idx = Number(ev.target.value);
+  pos = Number(ev.target.value);
+  idx = Math.floor(pos) % N;
   render();
 });
 
@@ -548,4 +548,3 @@ window.addEventListener("resize", () => render());
 
 buildFrameExplorer();
 render();
-requestAnimationFrame(tick);
