@@ -58,6 +58,27 @@ The velocity tolerance is intentionally one order of magnitude above the
 worst observed value; it still constrains velocity to better than 1 mm/s on
 ~3 km/s orbits (~3e-7 relative).
 
+## D1 physical-layer cross-check (M3, partial)
+
+Real captured B1I bit streams were not found in public data repositories
+(figshare/Zenodo searches returned no IF or nav-bit datasets), so the D1
+coding conventions are instead cross-checked against an **independent
+implementation**: SignalSim (`github.com/globsky/SignalSim`,
+`D1D2NavBit::GetBCH`/`Interleave`), an open-source BDS signal simulator whose
+D1/D2 messages are used to generate standards-compliant IF test data.
+
+- BCH(15,11,1) parity: our polynomial-remainder encoder equals SignalSim's
+  parity-mask encoder for **all 2048 codewords**.
+- Word interleaving: our BitVec layout equals SignalSim's `Interleave()` for
+  2000 seeded random codeword pairs.
+- Word 1 layout: preamble (11100010010), reserved-zero bits and FraID nibble
+  match SignalSim's serialization; the SOW field follows the ICD figure
+  (SOW[19:12] in word 1, SOW[11:0] in word 2) and the gnss-sdr field tables.
+
+Remaining gap: a real over-the-air capture would also pin any residual
+ambiguity in symbol-level framing (NH-code secondary coding, bit polarity),
+which is out of scope for the bit-stream decoder exercised here.
+
 ## Adding cases
 
 1. Extend `scripts/gen_cases.py` (keep the seed deterministic or bump it

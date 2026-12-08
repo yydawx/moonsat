@@ -17,7 +17,7 @@ against RTKLIB** in a seeded differential conformance suite.
 | M0 | Broadcast ephemeris → position / velocity / clock (RTKLIB-conformant) | ✅ |
 | M1 | B1I D1 navigation decoding: preamble sync, BCH(15,11) + interleaving, field extraction, encoder round-trip | ✅ |
 | M2 | Visibility / GDOP and sub-satellite track SVG demo | ✅ |
-| M3 | Real captured B1I bit-stream fixtures; D2 (GEO) message decoding | planned |
+| M3 | Physical-layer cross-check vs an independent implementation (SignalSim); real captures / D2 (GEO) still open | ◐ |
 
 ## Conformance
 
