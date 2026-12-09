@@ -597,3 +597,14 @@ pub fn d1_field_specs() -> Array[FieldSpec] {
     { name: "ω", sf: 3, segs: p_omega },
   ]
 }
+
+///|
+/// Human-readable description of a decode error.
+pub fn D1Error::to_text(self : D1Error) -> String {
+  match self {
+    BadLength(n) => "bad subframe length \{n} (expected 300)"
+    BadPreamble => "bad preamble"
+    BadSubframeId(id) => "bad subframe id \{id}"
+    BchUncorrectable(word) => "BCH uncorrectable in word \{word}"
+  }
+}

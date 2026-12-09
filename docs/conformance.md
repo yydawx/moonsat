@@ -85,6 +85,14 @@ Remaining gap: a real over-the-air capture would also pin any residual
 ambiguity in symbol-level framing (NH-code secondary coding, bit polarity),
 which is out of scope for the bit-stream decoder exercised here.
 
+## ICD time normalisation
+
+`satellite_state` normalises the time differences (tk/tck) to half a week
+per ICD table 5-11 before evaluating the orbit model. All conformance
+fixtures stay within +/-1800 s of `toe`, where the normalisation is inert,
+so the RTKLIB comparison remains value-exact; a dedicated test checks that
+the state repeats across a week boundary.
+
 ## Adding cases
 
 1. Extend `scripts/gen_cases.py` (keep the seed deterministic or bump it

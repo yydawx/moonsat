@@ -17,7 +17,8 @@ fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
   if eph.a <= 0.0 {
     return { x: 0.0, y: 0.0, z: 0.0, dts: 0.0 }
   }
-  let tk = t - eph.toe
+  // ICD table 5-11: normalise the time difference to half a week.
+  let tk = wrap_tk(t - eph.toe)
   let mu = mu_bds
   let omge = omge_bds
   let m = eph.m0 + ((mu / (eph.a * eph.a * eph.a)).sqrt() + eph.delta_n) * tk
@@ -65,7 +66,7 @@ fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
   } else {
     (xg, yg, zg)
   }
-  let tck = t - eph.toc
+  let tck = wrap_tk(t - eph.toc)
   let mut dts = eph.af0 + eph.af1 * tck + eph.af2 * tck * tck
   // Relativity correction.
   dts = dts - 2.0 * (mu * eph.a).sqrt() * eph.ecc * sin_e / (c_light * c_light)
