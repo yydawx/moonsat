@@ -4,33 +4,31 @@
 
 - 项目名称：moonsat —— 北斗 B1I 星历、电文与轨道的 MoonBit 工具链
 - 参赛者：王雅鹏（GitHub: yydawx）
-- 联系方式：（报名表中填写）
+- 联系方式：18635338740
 - GitHub 仓库链接：https://github.com/yydawx/moonsat
-- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.2.0`）
+- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.2.1`）
 - 项目方向：MoonBit 国产基础软件 / 卫星导航（GNSS）基础库与工具链
 - 是否为移植项目：否（原创实现；以公开国家标准与开源参考实现做差分验证）
 
 ## 项目简介
 
 moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与广播星历轨道计算，
-把"一段电文比特流"完整地变成"卫星在 ECEF 坐标系下的位置、速度与钟差"，
+把"一段电文"完整地变成"卫星在 ECEF 坐标系下的位置、速度与钟差"，
 并在此基础上提供几何、可见性与 DOP 分析能力。
 
-项目面向三类使用者：需要解析北斗电文/星历的库作者与工具开发者（纯库 API，
-可直接 `moon add yydawx/moonsat`）；需要快速核对星历与轨道结果的嵌入式/导航
-方向开发者（CLI 生成轨迹与 DOP 报表）；以及需要直观理解北斗数据链的教学与
-展示场景（零依赖静态网页 demo，含位级电文浏览器）。
+项目面向三类使用者：需要解析北斗电文/星历的库作者与工具开发者；需要快速核对星历与轨道结果的嵌入式/导航
+方向开发者；以及需要直观理解北斗数据链的教学与
+展示场景。
 
 选择这一方向的依据：北斗 B1I 接口控制文件（ICD）是公开的国家标准体系，
-适合做"规范 + 实现 + 一致性验证"型的基础软件；赛前对 mooncakes 全量包
-（约 4300 个模块）做关键词扫描，确认"星历/轨道计算"方向尚无实现，生态位明确。
-全部验证手段（RTKLIB 差分对拍、SignalSim 独立实现交叉验证、全码字空间测试）
+适合做"规范 + 实现 + 一致性验证"型的基础软件；
+全部验证手段
 与复现步骤均随仓库交付，无闭源依赖。
 
 ## 核心功能范围
 
 - **B1I D1 导航电文解码**：前导码（11100010010）同步与原始比特流切分；
-  BCH(15,11,1)（g(x)=x⁴+x+1）纠错解码与 30 比特交织字反交织；子帧 1/2/3
+  BCH(15,11,1)（g(x)=x⁴+x+1）纠错解码；22 位信息按 11+11 顺序分组交织，解码时先解交织恢复数据顺序（D1..D22）再做字段提取；子帧 1/2/3
   字段提取（星历 16 参数、钟差参数、电离层系数、TGD、URA/健康标识等），
   校验位约定覆盖字 1 特殊结构（前 15 比特裸传）；
 - **编解码闭环**：内置 D1 编码器（字段编排 + BCH 编码 + 交织），实现全字段
@@ -56,7 +54,7 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
   错误路径、几何/轨道集成）；GitHub Actions 双平台（ubuntu / macOS）
   `moon test` + 差分夹具跨平台数值复现校验，全部通过；
 - **交付形态**：
-  - mooncakes 库：`yydawx/moonsat@0.2.0`（Apache-2.0）；
+  - mooncakes 库：`yydawx/moonsat@0.2.1`（Apache-2.0）；
   - CLI 演示：`cmd/demo` 生成 24 小时星下点轨迹 SVG、天顶图 SVG、
     DOP 时序表（`scripts/gen_demo.sh`）；
   - 静态网页 demo：`web/`（零第三方依赖），含 24 星星下点动画、
@@ -95,7 +93,7 @@ moon test                 # 21 个单元测试（含 BCH 全码字空间）
 ./scripts/conformance.sh  # 重建 RTKLIB 差分夹具并校验（夹具可复现）
 ./scripts/gen_demo.sh     # 生成 SVG 轨迹/天顶图/DOP 表
 ./scripts/serve_web.sh    # 网页 demo：http://127.0.0.1:8765
-moon add yydawx/moonsat@0.2.0  # 作为库引用
+moon add yydawx/moonsat@0.2.1  # 作为库引用
 ```
 
 ## 里程碑（十二月赛期间完成）

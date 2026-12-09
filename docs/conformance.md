@@ -69,8 +69,14 @@ D1/D2 messages are used to generate standards-compliant IF test data.
 
 - BCH(15,11,1) parity: our polynomial-remainder encoder equals SignalSim's
   parity-mask encoder for **all 2048 codewords**.
-- Word interleaving: our BitVec layout equals SignalSim's `Interleave()` for
-  2000 seeded random codeword pairs.
+- Word interleaving: the 22 information bits are grouped **11+11 in order**
+  (ICD 5.1.3), each group is BCH-coded, and the two codewords are interleaved
+  bit-by-bit. Our encoder's on-air word equals SignalSim's
+  `GetBCH`+`Interleave` pipeline for 2000 seeded random data words, and the
+  decoder restores the data order (D1..D11, D12..D22) before field
+  extraction. (An earlier revision validated only the bit placement using
+  arbitrary codeword pairs and missed the grouping semantics; the semantic
+  test now guards it.)
 - Word 1 layout: preamble (11100010010), reserved-zero bits and FraID nibble
   match SignalSim's serialization; the SOW field follows the ICD figure
   (SOW[19:12] in word 1, SOW[11:0] in word 2) and the gnss-sdr field tables.

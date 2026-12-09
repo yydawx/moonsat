@@ -229,36 +229,52 @@ let cw2_pos : Array[Int] = [
 let word1_cw_pos : Array[Int] = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 
 ///|
-/// Verify and single-bit-correct all BCH codewords of a 300-bit subframe.
-/// Returns a normalized copy (info bits corrected) or an error.
+fn write_info11(bits : BitVec, start : Int, info : Int) -> Unit {
+  for i in 0..<11 {
+    bits.set(start + i, ((info >> (10 - i)) & 1) == 1)
+  }
+}
+
+///|
+/// Verify, single-bit-correct and DE-INTERLEAVE all BCH codewords of a
+/// 300-bit subframe.
+///
+/// ICD 5.1.3: the data bits are grouped 11+11 in order, each group is
+/// BCH(15,11)-coded, and the two codewords are interleaved bit-by-bit.
+/// Decoding therefore has to restore the data order (d1..d22 per word)
+/// before field extraction; the field tables in this file are data-order
+/// positions. Returns the normalized data-order subframe.
 pub fn normalize_subframe(bits : BitVec) -> Result[BitVec, D1Error] {
   let n = bits.length()
   if n != subframe_bits {
     return Err(BadLength(n))
   }
   let out = BitVec::new(n)
-  for i in 1..=n {
+  // Word 1: preamble/reserved are unprotected; one BCH codeword over
+  // transmitted bits 16..30, no interleaving.
+  for i in 1..=15 {
     out.set(i, bits.get(i))
   }
-  // Word 1: single codeword over transmitted bits 16..30.
-  let cw = read_cw(out, 1, word1_cw_pos)
+  let cw = read_cw(bits, 1, word1_cw_pos)
   let (fixed, ok) = bch15_correct(cw)
   if !ok {
     return Err(BchUncorrectable(1))
   }
   write_cw(out, 1, word1_cw_pos, fixed)
-  // Words 2..10: two interleaved codewords each.
+  // Words 2..10: gather the two interleaved codewords (odd/even with the
+  // parity pairs), correct them, then write the recovered information
+  // bits back in data order: D1..D11 and D12..D22.
   for w in 2..=10 {
     let base = (w - 1) * word_bits
-    let cw1 = read_cw(out, base + 1, cw1_pos)
-    let cw2 = read_cw(out, base + 1, cw2_pos)
+    let cw1 = read_cw(bits, base + 1, cw1_pos)
+    let cw2 = read_cw(bits, base + 1, cw2_pos)
     let (f1, ok1) = bch15_correct(cw1)
     let (f2, ok2) = bch15_correct(cw2)
     if !ok1 || !ok2 {
       return Err(BchUncorrectable(w))
     }
-    write_cw(out, base + 1, cw1_pos, f1)
-    write_cw(out, base + 1, cw2_pos, f2)
+    write_info11(out, base + 1, (f1 >> 4) & 0x7FF)
+    write_info11(out, base + 12, (f2 >> 4) & 0x7FF)
   }
   Ok(out)
 }

@@ -39,11 +39,14 @@ fn sim_interleave(data0 : Int) -> Int {
 }
 
 ///|
-/// Our interleaved 30-bit word assembled through the shared BitVec layout.
-fn our_interleaved_word(cw1 : Int, cw2 : Int) -> Int {
+/// On-air 30-bit word produced by our encoder from a 22-bit data-order
+/// word (11+11 grouping, interleaved codewords).
+fn our_air_word(data22 : Int) -> Int {
   let bv = BitVec::new(30)
-  write_cw(bv, 1, cw1_pos, cw1)
-  write_cw(bv, 1, cw2_pos, cw2)
+  for i in 0..<22 {
+    bv.set(i + 1, ((data22 >> (21 - i)) & 1) == 1)
+  }
+  seal_interleaved(bv, 1)
   let mut v = 0
   for i in 1..=30 {
     v = (v << 1) | (if bv.get(i) { 1 } else { 0 })
@@ -63,17 +66,20 @@ test "BCH parity matches SignalSim for all messages" {
 }
 
 ///|
-test "interleaving matches SignalSim convention" {
+test "interleaving matches SignalSim with 11+11 grouping" {
+  // SignalSim groups the 22 data bits as first-half / second-half before
+  // BCH coding, then interleaves the two codewords bit-by-bit. This pins
+  // the semantic grouping (not just the bit placement).
   let mut seed = 123456789
   for _ in 0..<2000 {
     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-    let cw1 = seed & 0x7FFF
-    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-    let cw2 = seed & 0x7FFF
-    let sim = sim_interleave((cw1 << 16) | cw2) & 0x3FFFFFFF
-    let ours = our_interleaved_word(cw1, cw2)
+    let data22 = seed & 0x3FFFFF
+    let g1 = (data22 >> 11) & 0x7FF
+    let g2 = data22 & 0x7FF
+    let sim = sim_interleave((sim_get_bch(g1 << 4) << 16) | sim_get_bch(g2 << 4)) & 0x3FFFFFFF
+    let ours = our_air_word(data22)
     if ours != sim {
-      fail("interleave mismatch cw1=\{cw1} cw2=\{cw2}")
+      fail("air word mismatch data=\{data22}")
     }
   }
 }

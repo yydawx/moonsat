@@ -5,10 +5,10 @@
 let word1_info_pos : Array[Int] = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
 
 ///|
-let cw1_info_pos : Array[Int] = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
+let data1_info_pos : Array[Int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 ///|
-let cw2_info_pos : Array[Int] = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]
+let data2_info_pos : Array[Int] = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
 
 ///|
 fn fill_header(bits : BitVec, id : Int, sow : Int64) -> Unit {
@@ -27,12 +27,14 @@ fn seal_word1(bits : BitVec) -> Unit {
 }
 
 ///|
+/// ICD 5.1.3: group the 22 data bits 11+11 in order, BCH-code each group,
+/// then interleave the two codewords bit-by-bit into the 30-bit word.
 fn seal_interleaved(bits : BitVec, word : Int) -> Unit {
   let base = (word - 1) * word_bits
-  let i1 = read_cw(bits, base + 1, cw1_info_pos)
-  let i2 = read_cw(bits, base + 1, cw2_info_pos)
-  write_cw(bits, base + 1, cw1_pos, bch15_encode(i1))
-  write_cw(bits, base + 1, cw2_pos, bch15_encode(i2))
+  let d1 = read_cw(bits, base + 1, data1_info_pos)
+  let d2 = read_cw(bits, base + 1, data2_info_pos)
+  write_cw(bits, base + 1, cw1_pos, bch15_encode(d1))
+  write_cw(bits, base + 1, cw2_pos, bch15_encode(d2))
 }
 
 ///|
