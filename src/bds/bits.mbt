@@ -105,6 +105,12 @@ pub fn BitVec::to_string(self : BitVec) -> String {
 }
 
 ///|
+let hex_digits : Array[String] = [
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e",
+  "f",
+]
+
+///|
 /// Hex string of the bit vector, MSB-first, padded to whole nibbles.
 pub fn BitVec::to_hex(self : BitVec) -> String {
   let sb = StringBuilder()
@@ -116,7 +122,7 @@ pub fn BitVec::to_hex(self : BitVec) -> String {
       v = (v << 1) | (if i <= n && self.get(i) { 1 } else { 0 })
       i = i + 1
     }
-    sb.write_string("0123456789abcdef"[v].to_string())
+    sb.write_string(hex_digits[v])
   }
   sb.to_string()
 }
