@@ -73,6 +73,27 @@
 
     <article class="card wide">
       <div class="card-head">
+        <h2>现场解码 <span class="tag">MoonBit → JS · 在浏览器内计算</span></h2>
+        <span class="live-status" id="liveStatus">加载中…</span>
+      </div>
+      <div class="live-row">
+        <div class="live-input">
+          <label class="hex-label" for="liveHex">D1 电文 · 900 bit（225 hex，可直接粘贴替换）</label>
+          <textarea id="liveHex" spellcheck="false" autocomplete="off"></textarea>
+          <div class="live-actions">
+            <button id="liveDecode" class="btn primary">解码</button>
+            <button id="liveTrack" class="btn ghost-btn">画 24 h 轨迹</button>
+            <span class="live-note">解码 / 轨道 / 轨迹均由页面里的 MoonBit 完成（非预渲染数据）</span>
+          </div>
+        </div>
+        <div class="live-result" id="liveResult">
+          <div class="panel-empty">正在解码内置样例…</div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card wide">
+      <div class="card-head">
         <h2>D1 电文帧浏览器 <span class="tag">3 × 300 bit · BCH(15,11,1)</span></h2>
         <div class="chain">
           <span>电文位流</span><i>→</i><span>BCH 校验</span><i>→</i><span>字段</span><i>→</i><span>星历</span><i>→</i><span>轨道</span>
@@ -100,5 +121,6 @@
 
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script type="module" src="live.js"></script>
 </body>
 </html>

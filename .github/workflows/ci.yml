@@ -42,6 +42,10 @@ jobs:
       - name: Unit tests
         run: moon test
 
+      - name: Build browser bridge (MoonBit -> ESM)
+        if: runner.os == 'Linux'
+        run: ./scripts/build_web_bridge.sh
+
   conformance:
     name: differential conformance vs RTKLIB
     runs-on: ubuntu-latest

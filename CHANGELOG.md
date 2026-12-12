@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- `webapi/`: browser bridge package (JS backend). `decodeJson` decodes a
+  900-bit D1 frame into ephemeris fields + ECEF state; `trackJson`
+  returns the 24 h ground track. Both run in the page — the web demo now
+  performs live decoding/orbit computation with MoonBit, not only
+  precomputed data.
+- `scripts/build_web_bridge.sh`: builds `web/moonsat.js` (ESM) from the
+  library and smoke-tests it with Node; CI runs it on Linux.
+- Web demo: new "现场解码" card (paste any frame, decode, overlay the
+  24 h track on the ground-track map); Int64-based number formatting
+  avoids 32-bit overflow in the JS backend.
+
 ## 0.3.0
 
 - `assembler.mbt`: streaming `D1Assembler` — feed raw subframes, get a

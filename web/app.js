@@ -22,6 +22,7 @@ let idx = 72; // integer frame index for lookups
 let playing = false;
 let mask = 5;
 let pinnedField = null;
+let liveTrack = null;
 
 const $ = (id) => document.getElementById(id);
 const mapCanvas = $("map");
@@ -123,6 +124,34 @@ function drawMap() {
     ctx.arc(x, y, 3.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  // live track decoded in the browser by MoonBit
+  if (liveTrack) {
+    ctx.strokeStyle = "rgba(255, 179, 92, 0.95)";
+    ctx.lineWidth = 1.7;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    let pen = false;
+    let prevLon = 0;
+    for (const p of liveTrack) {
+      const lat = p[0];
+      const lon = p[1];
+      const x = X(lon);
+      const y = Y(lat);
+      if (!pen || Math.abs(lon - prevLon) > 180) {
+        ctx.moveTo(x, y);
+        pen = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
+      prevLon = lon;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255, 179, 92, 0.95)";
+    ctx.font = '10px "SF Mono", ui-monospace, monospace';
+    ctx.fillText("D1 现场解码轨迹", 10, h - 24);
   }
 
   ctx.fillStyle = "rgba(29,36,51,0.42)";
@@ -535,6 +564,12 @@ $("mask").addEventListener("change", (ev) => {
 });
 
 window.addEventListener("resize", () => render());
+
+window.setLiveTrack = (track) => {
+  liveTrack = track;
+  window.__liveTrack = track;
+  drawMap();
+};
 
 /* legend */
 (function buildLegend() {

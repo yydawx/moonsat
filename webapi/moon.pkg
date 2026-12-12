@@ -1,0 +1,3 @@
+import {
+  "yydawx/moonsat/src/bds" @bds,
+}

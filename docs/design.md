@@ -109,7 +109,10 @@ swapping in decoded broadcast ephemerides (M1) is a one-line change.
 
 ## Web demo (implemented)
 
-`cmd/web` precomputes everything the static page needs (145 frames x 24
+`webapi/` is compiled with the JS backend (`scripts/build_web_bridge.sh`)
+into `web/moonsat.js`, so the "live decode" card runs decoding, orbit and
+ground-track computation in the browser. `cmd/web` precomputes the rest of
+the page data (145 frames x 24
 satellites of ground tracks and sky arcs, a DOP series, and the D1 sample
 frame with field layouts) and emits `web/data.js`; `web/` is plain
 HTML/CSS/JS with no dependencies. Regenerate with `scripts/gen_web.sh`,
