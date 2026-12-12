@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+- `assembler.mbt`: streaming `D1Assembler` — feed raw subframes, get a
+  message once SF1/2/3 with 6 s SOW steps are collected; tolerates
+  out-of-order and corrupt subframes, resets on SOW discontinuities,
+  handles the week wrap.
+- `select.mbt`: `select_ephemeris` — closest-toe selection with ICD
+  half-week normalisation and a max-age bound.
+- `BitVec::from_hex`; `D1Message::with_sow` / `with_ephemeris_time`
+  helpers.
+- Tests: golden 900-bit frame lock (decodes to the expected ephemeris and
+  re-encodes bit-exact) and a fuzz-lite guard (random frames never
+  panic); 36 tests.
+- `cmd/decode` reuses the library hex parser.
+
 ## 0.2.2
 
 - `time.mbt`: BDT week/second-of-week conversions and ICD half-week

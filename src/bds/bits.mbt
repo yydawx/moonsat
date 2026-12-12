@@ -95,6 +95,35 @@ pub fn BitVec::from_string(s : String) -> BitVec {
 }
 
 ///|
+/// Parse a hex string (whitespace ignored) into a bit vector, MSB-first.
+pub fn BitVec::from_hex(hex : String) -> BitVec? {
+  let values : Array[Int] = []
+  for c in hex {
+    let v = if c >= '0' && c <= '9' {
+      c.to_int() - '0'.to_int()
+    } else if c >= 'a' && c <= 'f' {
+      c.to_int() - 'a'.to_int() + 10
+    } else if c >= 'A' && c <= 'F' {
+      c.to_int() - 'A'.to_int() + 10
+    } else {
+      -1
+    }
+    if v >= 0 {
+      values.push(v)
+    } else if c != ' ' && c != '\n' && c != '\r' && c != '\t' {
+      return None
+    }
+  }
+  let bv = BitVec::new(values.length() * 4)
+  for i, v in values {
+    for j in 0..<4 {
+      bv.set(i * 4 + j + 1, ((v >> (3 - j)) & 1) == 1)
+    }
+  }
+  Some(bv)
+}
+
+///|
 /// Render as a '0'/'1' string (test helper).
 pub fn BitVec::to_string(self : BitVec) -> String {
   let sb = StringBuilder()

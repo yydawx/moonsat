@@ -6,7 +6,7 @@
 - 参赛者：王雅鹏（GitHub: yydawx）
 - 联系方式：18635338740
 - GitHub 仓库链接：https://github.com/yydawx/moonsat
-- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.2.2`）
+- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.3.0`）
 - 项目方向：MoonBit 国产基础软件 / 卫星导航（GNSS）基础库与工具链
 - 是否为移植项目：否（原创实现；以公开国家标准与开源参考实现做差分验证）
 
@@ -39,6 +39,8 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
 - **ICD 物理量换算**：按 ICD 表 5-10/5-7/5-5 的比例因子与二补码规则，
   将原始字段换算为 a/e/i0/Ω0/ω/M0/Δn/Ω̇/IDOT/Cu,c/Cr,c/Ci,c/钟差系数等，
   `√A` 平方得到半长轴（与 RTKLIB 约定一致）；
+- **流式组装与选择**：`D1Assembler` 连续喂子帧自动组装消息（SOW 连续性校验、
+  乱序/损坏帧容错、跨周处理）；`select_ephemeris` 按 toe（半周归一）选择最新星历；
 - **时间处理**：BDT 周号/周内秒换算与 ICD 半周归一（tk/tck ±604800 s），
   跨周查询与周周期性有专门测试；
 - **端到端 CLI**：输入 900 比特 D1 十六进制（或内置样例），直接输出星历
@@ -54,11 +56,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
     对拍，BCH 全部 2048 码字一致、30 比特交织 2000 组随机码字一致；
   - 边界与负路径：非法前导码/子帧号/长度、单比特纠错、字段宽度越界、
     同仰角环形几何导致 DOP 奇异等均有专门用例；
-- **测试与 CI**：26 个 MoonBit 测试（含 BCH 全码字空间、编解码往返、
+- **测试与 CI**：36 个 MoonBit 测试（含 BCH 全码字空间、编解码往返、
   错误路径、几何/轨道集成）；GitHub Actions 双平台（ubuntu / macOS）
   `moon test` + 差分夹具跨平台数值复现校验，全部通过；
 - **交付形态**：
-  - mooncakes 库：`yydawx/moonsat@0.2.2`（Apache-2.0）；
+  - mooncakes 库：`yydawx/moonsat@0.3.0`（Apache-2.0）；
   - CLI 演示：`cmd/demo` 生成 24 小时星下点轨迹 SVG、天顶图 SVG、
     DOP 时序表（`scripts/gen_demo.sh`）；
   - 静态网页 demo：`web/`（零第三方依赖），含 24 星星下点动画、
@@ -97,7 +99,7 @@ moon test                 # 21 个单元测试（含 BCH 全码字空间）
 ./scripts/conformance.sh  # 重建 RTKLIB 差分夹具并校验（夹具可复现）
 ./scripts/gen_demo.sh     # 生成 SVG 轨迹/天顶图/DOP 表
 ./scripts/serve_web.sh    # 网页 demo：http://127.0.0.1:8765
-moon add yydawx/moonsat@0.2.2  # 作为库引用
+moon add yydawx/moonsat@0.3.0  # 作为库引用
 ```
 
 ## 里程碑（十二月赛期间完成）

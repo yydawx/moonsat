@@ -59,39 +59,6 @@ fn f(x : Double, nd : Int) -> String {
 }
 
 ///|
-fn hex_val(c : Char) -> Int {
-  if c >= '0' && c <= '9' {
-    c.to_int() - '0'.to_int()
-  } else if c >= 'a' && c <= 'f' {
-    c.to_int() - 'a'.to_int() + 10
-  } else if c >= 'A' && c <= 'F' {
-    c.to_int() - 'A'.to_int() + 10
-  } else {
-    -1
-  }
-}
-
-///|
-fn bits_from_hex(hex : String) -> @bds.BitVec? {
-  let values : Array[Int] = []
-  for c in hex {
-    let v = hex_val(c)
-    if v >= 0 {
-      values.push(v)
-    } else if c != ' ' && c != '\n' && c != '\r' && c != '\t' {
-      return None
-    }
-  }
-  let bv = @bds.BitVec::new(values.length() * 4)
-  for i, v in values {
-    for j in 0..<4 {
-      bv.set(i * 4 + j + 1, ((v >> (3 - j)) & 1) == 1)
-    }
-  }
-  Some(bv)
-}
-
-///|
 fn slice(bits : @bds.BitVec, start : Int, n : Int) -> @bds.BitVec {
   let out = @bds.BitVec::new(n)
   for i in 0..<n {
@@ -129,7 +96,7 @@ fn main {
   let mut bad_input = false
   let user_bits : @bds.BitVec? = match user_hex {
     Some(hex) =>
-      match bits_from_hex(hex) {
+      match @bds.BitVec::from_hex(hex) {
         Some(bits) =>
           if bits.length() == 900 {
             Some(bits)

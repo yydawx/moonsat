@@ -20,6 +20,9 @@ src/bds/
   orbit.mbt       eph2pos equivalent: Kepler iteration, harmonic
                   corrections, GEO special rotation, relativity clock term;
                   velocity via RTKLIB's forward-difference scheme (1 ms)
+  time.mbt        BDT week/SOW conversions, ICD half-week normalisation
+  assembler.mbt   streaming subframe -> message assembly (SOW 6 s steps)
+  select.mbt      closest-toe ephemeris selection (week-normalised)
   orbit_wbtest.mbt          analytic sanity tests
   conformance_generated_wbtest.mbt   generated differential suite (do not edit)
 

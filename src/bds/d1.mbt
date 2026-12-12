@@ -445,6 +445,95 @@ pub fn decode_sf3(bits : BitVec) -> Result[Sf3, D1Error] {
 }
 
 ///|
+/// Build a message from three decoded subframes.
+fn build_message(sf1 : Sf1, sf2 : Sf2, sf3 : Sf3, prn : Int) -> D1Message {
+  {
+    prn,
+    week: sf1.week,
+    sow: sf1.sow,
+    urai: sf1.urai,
+    sath1: sf1.sath1,
+    aodc: sf1.aodc,
+    aode: sf1.aode,
+    toc_raw: sf1.toc_raw,
+    af0_raw: sf1.af0_raw,
+    af1_raw: sf1.af1_raw,
+    af2_raw: sf1.af2_raw,
+    tgd1_raw: sf1.tgd1_raw,
+    tgd2_raw: sf1.tgd2_raw,
+    alpha0: sf1.alpha0,
+    alpha1: sf1.alpha1,
+    alpha2: sf1.alpha2,
+    alpha3: sf1.alpha3,
+    beta0: sf1.beta0,
+    beta1: sf1.beta1,
+    beta2: sf1.beta2,
+    beta3: sf1.beta3,
+    delta_n_raw: sf2.delta_n_raw,
+    cuc_raw: sf2.cuc_raw,
+    cus_raw: sf2.cus_raw,
+    crc_raw: sf2.crc_raw,
+    crs_raw: sf2.crs_raw,
+    cic_raw: sf3.cic_raw,
+    cis_raw: sf3.cis_raw,
+    m0_raw: sf2.m0_raw,
+    omega0_raw: sf3.omega0_raw,
+    i0_raw: sf3.i0_raw,
+    omega_raw: sf3.omega_raw,
+    omega_dot_raw: sf3.omega_dot_raw,
+    idot_raw: sf3.idot_raw,
+    sqrt_a_raw: sf2.sqrt_a_raw,
+    ecc_raw: sf2.ecc_raw,
+    toe_raw: (sf2.toe_hi << 15) | sf3.toe_lo,
+  }
+}
+
+///|
+/// Copy of the message with a different transmission SOW (test helper and
+/// stream assembly).
+pub fn D1Message::with_sow(self : D1Message, sow : Int64) -> D1Message {
+  {
+    prn: self.prn,
+    week: self.week,
+    sow,
+    urai: self.urai,
+    sath1: self.sath1,
+    aodc: self.aodc,
+    aode: self.aode,
+    toc_raw: self.toc_raw,
+    af0_raw: self.af0_raw,
+    af1_raw: self.af1_raw,
+    af2_raw: self.af2_raw,
+    tgd1_raw: self.tgd1_raw,
+    tgd2_raw: self.tgd2_raw,
+    alpha0: self.alpha0,
+    alpha1: self.alpha1,
+    alpha2: self.alpha2,
+    alpha3: self.alpha3,
+    beta0: self.beta0,
+    beta1: self.beta1,
+    beta2: self.beta2,
+    beta3: self.beta3,
+    delta_n_raw: self.delta_n_raw,
+    cuc_raw: self.cuc_raw,
+    cus_raw: self.cus_raw,
+    crc_raw: self.crc_raw,
+    crs_raw: self.crs_raw,
+    cic_raw: self.cic_raw,
+    cis_raw: self.cis_raw,
+    m0_raw: self.m0_raw,
+    omega0_raw: self.omega0_raw,
+    i0_raw: self.i0_raw,
+    omega_raw: self.omega_raw,
+    omega_dot_raw: self.omega_dot_raw,
+    idot_raw: self.idot_raw,
+    sqrt_a_raw: self.sqrt_a_raw,
+    ecc_raw: self.ecc_raw,
+    toe_raw: self.toe_raw,
+  }
+}
+
+///|
 /// Assemble the three basic-navigation subframes into one message.
 pub fn decode_d1(
   sf1_bits : BitVec,
@@ -469,46 +558,7 @@ pub fn decode_d1(
                     Ok(sf2) =>
                       match decode_sf3(b3) {
                         Err(e) => Err(e)
-                        Ok(sf3) =>
-                          Ok({
-                            prn,
-                            week: sf1.week,
-                            sow: sf1.sow,
-                            urai: sf1.urai,
-                            sath1: sf1.sath1,
-                            aodc: sf1.aodc,
-                            aode: sf1.aode,
-                            toc_raw: sf1.toc_raw,
-                            af0_raw: sf1.af0_raw,
-                            af1_raw: sf1.af1_raw,
-                            af2_raw: sf1.af2_raw,
-                            tgd1_raw: sf1.tgd1_raw,
-                            tgd2_raw: sf1.tgd2_raw,
-                            alpha0: sf1.alpha0,
-                            alpha1: sf1.alpha1,
-                            alpha2: sf1.alpha2,
-                            alpha3: sf1.alpha3,
-                            beta0: sf1.beta0,
-                            beta1: sf1.beta1,
-                            beta2: sf1.beta2,
-                            beta3: sf1.beta3,
-                            delta_n_raw: sf2.delta_n_raw,
-                            cuc_raw: sf2.cuc_raw,
-                            cus_raw: sf2.cus_raw,
-                            crc_raw: sf2.crc_raw,
-                            crs_raw: sf2.crs_raw,
-                            cic_raw: sf3.cic_raw,
-                            cis_raw: sf3.cis_raw,
-                            m0_raw: sf2.m0_raw,
-                            omega0_raw: sf3.omega0_raw,
-                            i0_raw: sf3.i0_raw,
-                            omega_raw: sf3.omega_raw,
-                            omega_dot_raw: sf3.omega_dot_raw,
-                            idot_raw: sf3.idot_raw,
-                            sqrt_a_raw: sf2.sqrt_a_raw,
-                            ecc_raw: sf2.ecc_raw,
-                            toe_raw: (sf2.toe_hi << 15) | sf3.toe_lo,
-                          })
+                        Ok(sf3) => Ok(build_message(sf1, sf2, sf3, prn))
                       }
                   }
               }
@@ -606,5 +656,54 @@ pub fn D1Error::to_text(self : D1Error) -> String {
     BadPreamble => "bad preamble"
     BadSubframeId(id) => "bad subframe id \{id}"
     BchUncorrectable(word) => "BCH uncorrectable in word \{word}"
+  }
+}
+
+///|
+/// Copy of the message with a different week number and ephemeris
+/// reference time (toe raw 17-bit value, LSB 8 s).
+pub fn D1Message::with_ephemeris_time(
+  self : D1Message,
+  week : Int64,
+  toe_raw : Int64,
+) -> D1Message {
+  {
+    prn: self.prn,
+    week,
+    sow: self.sow,
+    urai: self.urai,
+    sath1: self.sath1,
+    aodc: self.aodc,
+    aode: self.aode,
+    toc_raw: self.toc_raw,
+    af0_raw: self.af0_raw,
+    af1_raw: self.af1_raw,
+    af2_raw: self.af2_raw,
+    tgd1_raw: self.tgd1_raw,
+    tgd2_raw: self.tgd2_raw,
+    alpha0: self.alpha0,
+    alpha1: self.alpha1,
+    alpha2: self.alpha2,
+    alpha3: self.alpha3,
+    beta0: self.beta0,
+    beta1: self.beta1,
+    beta2: self.beta2,
+    beta3: self.beta3,
+    delta_n_raw: self.delta_n_raw,
+    cuc_raw: self.cuc_raw,
+    cus_raw: self.cus_raw,
+    crc_raw: self.crc_raw,
+    crs_raw: self.crs_raw,
+    cic_raw: self.cic_raw,
+    cis_raw: self.cis_raw,
+    m0_raw: self.m0_raw,
+    omega0_raw: self.omega0_raw,
+    i0_raw: self.i0_raw,
+    omega_raw: self.omega_raw,
+    omega_dot_raw: self.omega_dot_raw,
+    idot_raw: self.idot_raw,
+    sqrt_a_raw: self.sqrt_a_raw,
+    ecc_raw: self.ecc_raw,
+    toe_raw,
   }
 }
