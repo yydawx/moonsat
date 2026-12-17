@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+- Deeper correctness audit: D1 field tables (39/39) and BCH single-error
+  correction cross-checked against gnss-sdr's implementation; de-interleave
+  grouping confirmed by gnss-sdr `decode_word`.
+- New test: geodetic roundtrip at MEO/IGSO/GEO altitudes (< 1 mm);
+  conformance doc records the cross-checks. 39 tests.
+
 ## 0.5.1
 
 - orbit: mirror RTKLIB's Kepler-overflow rule (non-converged solve returns

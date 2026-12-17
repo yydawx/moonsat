@@ -92,6 +92,21 @@ fixtures stay in PRN 1..20, so the comparison is unaffected. moonsat also
 rotates BDS-3 GEO (PRN 59..63) per the ICD; `satellite_state_ex` with
 `geo=false` reproduces the RTKLIB rule explicitly.
 
+### gnss-sdr cross-checks
+
+- Field positions: all 39 D1 field layouts used by the decoder equal the
+  gnss-sdr `Beidou_DNAV.h` tables (checked mechanically, 0 mismatches).
+- BCH correction: our single-error correction matches gnss-sdr's
+  `decode_bch15_11_01` (LFSR + errind table) at all 15 error positions.
+- De-interleaving: gnss-sdr's `decode_word` splits odd/even transmitted
+  bits into two 15-bit codewords and writes branch-0 information as data
+  bits 1..11 and branch-1 information as bits 12..22 — exactly our
+  data-order restore.
+- Geometry: ECEF/geodetic roundtrip at MEO/IGSO/GEO altitudes stays below
+  1 mm (locked by a test); only points within a few arc-seconds of the
+  pole at orbital height degrade to ~0.3 m (irrelevant for sub-satellite
+  points).
+
 ## ICD time normalisation
 
 `satellite_state` normalises the time differences (tk/tck) to half a week

@@ -7,8 +7,8 @@
 
 - 一句话：moonsat 用纯 MoonBit 实现北斗 B1I 电文解码与广播星历轨道计算，
   从"一段电文比特流"一直到"卫星 ECEF 位置/速度/钟差"。
-- 指顶部 chips：GitHub · mooncakes `yydawx/moonsat@0.5.1` · ICD B1I 3.0 ·
-  RTKLIB 对拍 3.0e-7 m · 38 tests · CI。
+- 指顶部 chips：GitHub · mooncakes `yydawx/moonsat@0.5.2` · ICD B1I 3.0 ·
+  RTKLIB 对拍 3.0e-7 m · 39 tests · CI。
 
 ## 2. 星下点轨迹（40 秒）
 
@@ -47,7 +47,7 @@
 
 ```bash
 moon run cmd/decode        # 电文 hex → 星历 → ECEF + 位精确重编码报告
-moon test                  # 38 个测试（BCH 全码字、解交织语义、往返、几何、golden、fuzz）
+moon test                  # 39 个测试（BCH 全码字、解交织语义、往返、几何、golden、fuzz）
 ./scripts/conformance.sh   # RTKLIB 差分对拍 100 例（最差 3.0e-7 m）
 ./scripts/bench.sh         # release 基准：orbit ~2.1M states/s, D1 decode ~600k frames/s
 ```

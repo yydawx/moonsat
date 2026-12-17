@@ -6,7 +6,7 @@
 - 参赛者：王雅鹏（GitHub: yydawx）
 - 联系方式：18635338740
 - GitHub 仓库链接：https://github.com/yydawx/moonsat
-- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.5.1`）
+- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.5.2`）
 - 项目方向：MoonBit 国产基础软件 / 卫星导航（GNSS）基础库与工具链
 - 是否为移植项目：否（原创实现；以公开国家标准与开源参考实现做差分验证）
 
@@ -60,11 +60,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
     对拍，BCH 全部 2048 码字一致、30 比特交织 2000 组随机码字一致；
   - 边界与负路径：非法前导码/子帧号/长度、单比特纠错、字段宽度越界、
     同仰角环形几何导致 DOP 奇异等均有专门用例；
-- **测试与 CI**：38 个 MoonBit 测试（含 BCH 全码字空间、编解码往返、
+- **测试与 CI**：39 个 MoonBit 测试（含 BCH 全码字空间、编解码往返、
   错误路径、几何/轨道集成）；GitHub Actions 双平台（ubuntu / macOS）
   `moon test` + 差分夹具跨平台数值复现校验，全部通过；
 - **交付形态**：
-  - mooncakes 库：`yydawx/moonsat@0.5.1`（Apache-2.0）；
+  - mooncakes 库：`yydawx/moonsat@0.5.2`（Apache-2.0）；
   - CLI 演示：`cmd/demo` 生成 24 小时星下点轨迹 SVG、天顶图 SVG、
     DOP 时序表（`scripts/gen_demo.sh`）；
   - 静态网页 demo：`web/`（零第三方依赖），含 24 星星下点动画、
@@ -99,11 +99,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
 ## 交付与复现
 
 ```bash
-moon test                 # 38 个单元测试（含 BCH 全码字空间）
+moon test                 # 39 个单元测试（含 BCH 全码字空间）
 ./scripts/conformance.sh  # 重建 RTKLIB 差分夹具并校验（夹具可复现）
 ./scripts/gen_demo.sh     # 生成 SVG 轨迹/天顶图/DOP 表
 ./scripts/serve_web.sh    # 网页 demo：http://127.0.0.1:8765
-moon add yydawx/moonsat@0.5.1  # 作为库引用
+moon add yydawx/moonsat@0.5.2  # 作为库引用
 ```
 
 ## 里程碑（十二月赛期间完成）

@@ -135,3 +135,19 @@ test "visibility and ground track on a real ephemeris" {
 }
 
 
+
+///|
+test "geodetic roundtrip at orbital altitudes" {
+  for h in [20200000.0, 26560000.0, 35786000.0] {
+    let g : Geodetic = { lat: deg(39.9), lon: deg(116.4), height: h }
+    let e1 = geodetic_to_ecef(g)
+    let e2 = geodetic_to_ecef(ecef_to_geodetic(e1))
+    let dx = e1.x - e2.x
+    let dy = e1.y - e2.y
+    let dz = e1.z - e2.z
+    let d = (dx * dx + dy * dy + dz * dz).sqrt()
+    if d > 1.0e-3 {
+      fail("orbital-altitude roundtrip error \{d} m at h=\{h}")
+    }
+  }
+}
