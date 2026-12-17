@@ -124,6 +124,15 @@ fn field_physical(name : String, msg : @bds.D1Message, eph : @bds.Ephemeris) -> 
 }
 
 ///|
+fn bits_str(bv : @bds.BitVec, positions : Array[Int]) -> String {
+  let sb = StringBuilder()
+  for p in positions {
+    sb.write_string(if bv.get(p) { "1" } else { "0" })
+  }
+  sb.to_string()
+}
+
+///|
 fn main {
   let ephs : Array[@bds.Ephemeris] = []
   for p in 0..<3 {
@@ -223,7 +232,32 @@ fn main {
     }
     sb.write_string("\"\{sf.to_hex()}\"")
   }
-  sb.write_string("],\"fields\":[")
+  sb.write_string("],\"interleave\":{")
+  let air : Array[Int] = []
+  let g1 : Array[Int] = []
+  let g2 : Array[Int] = []
+  let p1s : Array[Int] = []
+  let p2s : Array[Int] = []
+  for i in 0..<30 {
+    air.push(31 + i)
+  }
+  for k in 0..<11 {
+    g1.push(31 + 2 * k)
+    g2.push(32 + 2 * k)
+  }
+  for k in 0..<4 {
+    p1s.push(53 + 2 * k)
+    p2s.push(54 + 2 * k)
+  }
+  let g1s = bits_str(sf1, g1)
+  let g2s = bits_str(sf1, g2)
+  sb.write_string("\"air\":\"" + bits_str(sf1, air) + "\",")
+  sb.write_string("\"g1\":\"" + g1s + "\",")
+  sb.write_string("\"g2\":\"" + g2s + "\",")
+  sb.write_string("\"p1\":\"" + bits_str(sf1, p1s) + "\",")
+  sb.write_string("\"p2\":\"" + bits_str(sf1, p2s) + "\",")
+  sb.write_string("\"data\":\"" + g1s + g2s + "\"")
+  sb.write_string("},\"fields\":[")
   let decoded = match @bds.decode_d1(sf1, sf2, sf3, msg.prn) {
     Ok(m) => m
     Err(_) => fail("decode failed in generator")

@@ -1,0 +1,5 @@
+import {
+  "yydawx/moonsat/src/bds" @bds,
+}
+
+pkgtype(kind: "executable")

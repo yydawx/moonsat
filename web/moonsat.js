@@ -6,6 +6,12 @@ function _M0TPB5ArrayGiE(param0, param1) {
   this.buf = param0;
   this.len = param1;
 }
+function _M0TP46yydawx7moonsat3src3bds8PosClock(param0, param1, param2, param3) {
+  this.x = param0;
+  this.y = param1;
+  this.z = param2;
+  this.dts = param3;
+}
 function _M0DTP46yydawx7moonsat3src3bds7D1Error9BadLength(param0) {
   this._0 = param0;
 }
@@ -37,12 +43,6 @@ function _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE2Ok(param0) {
   this._0 = param0;
 }
 _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE2Ok.prototype.$tag = 1;
-function _M0TP46yydawx7moonsat3src3bds8PosClock(param0, param1, param2, param3) {
-  this.x = param0;
-  this.y = param1;
-  this.z = param2;
-  this.dts = param3;
-}
 function $i64_trunc_f64(a) {
   if (Number.isNaN(a)) return 0n;
   if (a >= 9223372036854775807) return 9223372036854775807n;
@@ -368,12 +368,12 @@ var _M0FP46yydawx7moonsat3src3bds10p__toe__loN5tupleS107 = { _0: 61, _1: 5 };
 var _M0FP46yydawx7moonsat3src3bds10p__toe__lo = new _M0TPB5ArrayGUiiEE([_M0FP46yydawx7moonsat3src3bds10p__toe__loN5tupleS106, _M0FP46yydawx7moonsat3src3bds10p__toe__loN5tupleS107], 2);
 var _M0FP46yydawx7moonsat3src3bds6p__preN5tupleS108 = { _0: 1, _1: 11 };
 var _M0FP46yydawx7moonsat3src3bds6p__pre = new _M0TPB5ArrayGUiiEE([_M0FP46yydawx7moonsat3src3bds6p__preN5tupleS108], 1);
-var _M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS230 = new _M0DTP46yydawx7moonsat3src3bds7D1Error16BchUncorrectable(1);
-var _M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS231 = new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds6BitVecRP46yydawx7moonsat3src3bds7D1ErrorE3Err(_M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS230);
-var _M0FP16webapi11decode__hexN6constrS14 = new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE3Err("invalid hex");
-var _M0FP16webapi11decode__hexN6constrS15 = new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE3Err("expected 900 bits (225 hex chars)");
-var _M0FP46yydawx7moonsat3src3bds7eph2posN6recordS110 = new _M0TP46yydawx7moonsat3src3bds8PosClock(0, 0, 0, 0);
-function _M0FP16webapi1f(x, nd) {
+var _M0FP46yydawx7moonsat3src3bds11eph2pos__exN6recordS110 = new _M0TP46yydawx7moonsat3src3bds8PosClock(0, 0, 0, 0);
+var _M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS236 = new _M0DTP46yydawx7moonsat3src3bds7D1Error16BchUncorrectable(1);
+var _M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS237 = new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds6BitVecRP46yydawx7moonsat3src3bds7D1ErrorE3Err(_M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS236);
+var _M0FP36yydawx7moonsat6webapi11decode__hexN6constrS14 = new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE3Err("invalid hex");
+var _M0FP36yydawx7moonsat6webapi11decode__hexN6constrS15 = new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE3Err("expected 900 bits (225 hex chars)");
+function _M0FP36yydawx7moonsat6webapi1f(x, nd) {
   let s = 1;
   let _tmp = 0;
   while (true) {
@@ -390,7 +390,7 @@ function _M0FP16webapi1f(x, nd) {
   const r = v >= 0 ? $i64_trunc_f64(v + 0.5) : $i64_trunc_f64(v - 0.5);
   return String($f64_convert_i64(BigInt.asIntN(64, r)) / s);
 }
-function _M0FP16webapi5slice(bits, start, n) {
+function _M0FP36yydawx7moonsat6webapi5slice(bits, start, n) {
   const out = _M0MP46yydawx7moonsat3src3bds6BitVec3new(n);
   let _tmp = 0;
   while (true) {
@@ -416,19 +416,19 @@ function _M0FP16webapi5slice(bits, start, n) {
   }
   return out;
 }
-function _M0FP16webapi11decode__hex(hex) {
+function _M0FP36yydawx7moonsat6webapi11decode__hex(hex) {
   const _bind = _M0MP46yydawx7moonsat3src3bds6BitVec9from__hex(hex);
   let bits;
   if (_bind === undefined) {
-    return _M0FP16webapi11decode__hexN6constrS14;
+    return _M0FP36yydawx7moonsat6webapi11decode__hexN6constrS14;
   } else {
     const _Some = _bind;
     bits = _Some;
   }
   if (bits.bits.length !== 900) {
-    return _M0FP16webapi11decode__hexN6constrS15;
+    return _M0FP36yydawx7moonsat6webapi11decode__hexN6constrS15;
   }
-  const _bind$2 = _M0FP46yydawx7moonsat3src3bds10decode__d1(_M0FP16webapi5slice(bits, 1, 300), _M0FP16webapi5slice(bits, 301, 300), _M0FP16webapi5slice(bits, 601, 300), 11);
+  const _bind$2 = _M0FP46yydawx7moonsat3src3bds10decode__d1(_M0FP36yydawx7moonsat6webapi5slice(bits, 1, 300), _M0FP36yydawx7moonsat6webapi5slice(bits, 301, 300), _M0FP36yydawx7moonsat6webapi5slice(bits, 601, 300), 11);
   if (_bind$2.$tag === 1) {
     const _Ok = _bind$2;
     const _m = _Ok._0;
@@ -439,8 +439,8 @@ function _M0FP16webapi11decode__hex(hex) {
     return new _M0DTPB6ResultGRP46yydawx7moonsat3src3bds9D1MessagesE3Err(_M0MP46yydawx7moonsat3src3bds7D1Error8to__text(_e));
   }
 }
-function _M0FP16webapi12decode__json(hex) {
-  const _bind = _M0FP16webapi11decode__hex(hex);
+function _M0FP36yydawx7moonsat6webapi12decode__json(hex) {
+  const _bind = _M0FP36yydawx7moonsat6webapi11decode__hex(hex);
   let msg;
   if (_bind.$tag === 1) {
     const _Ok = _bind;
@@ -467,42 +467,42 @@ function _M0FP16webapi12decode__json(hex) {
   sb.val = `${sb.val}${_p$6}`;
   const _p$7 = `,\"aode\":${_M0MPC15int645Int6418to__string_2einner(msg.aode, 10)}`;
   sb.val = `${sb.val}${_p$7}`;
-  const _p$8 = `,\"toe\":${_M0FP16webapi1f(eph.toe, 0)}`;
+  const _p$8 = `,\"toe\":${_M0FP36yydawx7moonsat6webapi1f(eph.toe, 0)}`;
   sb.val = `${sb.val}${_p$8}`;
-  const _p$9 = `,\"toc\":${_M0FP16webapi1f(eph.toc, 0)}`;
+  const _p$9 = `,\"toc\":${_M0FP36yydawx7moonsat6webapi1f(eph.toc, 0)}`;
   sb.val = `${sb.val}${_p$9}`;
-  const _p$10 = `,\"a\":${_M0FP16webapi1f(eph.a, 3)}`;
+  const _p$10 = `,\"a\":${_M0FP36yydawx7moonsat6webapi1f(eph.a, 3)}`;
   sb.val = `${sb.val}${_p$10}`;
-  const _p$11 = `,\"e\":${_M0FP16webapi1f(eph.ecc, 10)}`;
+  const _p$11 = `,\"e\":${_M0FP36yydawx7moonsat6webapi1f(eph.ecc, 10)}`;
   sb.val = `${sb.val}${_p$11}`;
-  const _p$12 = `,\"i0\":${_M0FP16webapi1f(eph.i0, 7)}`;
+  const _p$12 = `,\"i0\":${_M0FP36yydawx7moonsat6webapi1f(eph.i0, 7)}`;
   sb.val = `${sb.val}${_p$12}`;
-  const _p$13 = `,\"omega0\":${_M0FP16webapi1f(eph.omega0, 7)}`;
+  const _p$13 = `,\"omega0\":${_M0FP36yydawx7moonsat6webapi1f(eph.omega0, 7)}`;
   sb.val = `${sb.val}${_p$13}`;
-  const _p$14 = `,\"omega\":${_M0FP16webapi1f(eph.omega, 7)}`;
+  const _p$14 = `,\"omega\":${_M0FP36yydawx7moonsat6webapi1f(eph.omega, 7)}`;
   sb.val = `${sb.val}${_p$14}`;
-  const _p$15 = `,\"m0\":${_M0FP16webapi1f(eph.m0, 7)}`;
+  const _p$15 = `,\"m0\":${_M0FP36yydawx7moonsat6webapi1f(eph.m0, 7)}`;
   sb.val = `${sb.val}${_p$15}`;
-  const _p$16 = `,\"x\":${_M0FP16webapi1f(st.x, 3)}`;
+  const _p$16 = `,\"x\":${_M0FP36yydawx7moonsat6webapi1f(st.x, 3)}`;
   sb.val = `${sb.val}${_p$16}`;
-  const _p$17 = `,\"y\":${_M0FP16webapi1f(st.y, 3)}`;
+  const _p$17 = `,\"y\":${_M0FP36yydawx7moonsat6webapi1f(st.y, 3)}`;
   sb.val = `${sb.val}${_p$17}`;
-  const _p$18 = `,\"z\":${_M0FP16webapi1f(st.z, 3)}`;
+  const _p$18 = `,\"z\":${_M0FP36yydawx7moonsat6webapi1f(st.z, 3)}`;
   sb.val = `${sb.val}${_p$18}`;
-  const _p$19 = `,\"vx\":${_M0FP16webapi1f(st.vx, 3)}`;
+  const _p$19 = `,\"vx\":${_M0FP36yydawx7moonsat6webapi1f(st.vx, 3)}`;
   sb.val = `${sb.val}${_p$19}`;
-  const _p$20 = `,\"vy\":${_M0FP16webapi1f(st.vy, 3)}`;
+  const _p$20 = `,\"vy\":${_M0FP36yydawx7moonsat6webapi1f(st.vy, 3)}`;
   sb.val = `${sb.val}${_p$20}`;
-  const _p$21 = `,\"vz\":${_M0FP16webapi1f(st.vz, 3)}`;
+  const _p$21 = `,\"vz\":${_M0FP36yydawx7moonsat6webapi1f(st.vz, 3)}`;
   sb.val = `${sb.val}${_p$21}`;
-  const _p$22 = `,\"clk\":${_M0FP16webapi1f(st.clock_bias, 12)}`;
+  const _p$22 = `,\"clk\":${_M0FP36yydawx7moonsat6webapi1f(st.clock_bias, 12)}`;
   sb.val = `${sb.val}${_p$22}`;
   const _p$23 = "}";
   sb.val = `${sb.val}${_p$23}`;
   return sb.val;
 }
-function _M0FP16webapi11track__json(hex) {
-  const _bind = _M0FP16webapi11decode__hex(hex);
+function _M0FP36yydawx7moonsat6webapi11track__json(hex) {
+  const _bind = _M0FP36yydawx7moonsat6webapi11decode__hex(hex);
   let msg;
   if (_bind.$tag === 1) {
     const _Ok = _bind;
@@ -528,7 +528,7 @@ function _M0FP16webapi11track__json(hex) {
         const _p$2 = ",";
         sb.val = `${sb.val}${_p$2}`;
       }
-      const _p$2 = `[${_M0FP16webapi1f(p.lat * 180 / _M0FP46yydawx7moonsat3src3bds3dpi, 3)},${_M0FP16webapi1f(p.lon * 180 / _M0FP46yydawx7moonsat3src3bds3dpi, 3)}]`;
+      const _p$2 = `[${_M0FP36yydawx7moonsat6webapi1f(p.lat * 180 / _M0FP46yydawx7moonsat3src3bds3dpi, 3)},${_M0FP36yydawx7moonsat6webapi1f(p.lon * 180 / _M0FP46yydawx7moonsat3src3bds3dpi, 3)}]`;
       sb.val = `${sb.val}${_p$2}`;
       _tmp = i + 1 | 0;
       continue;
@@ -543,9 +543,9 @@ function _M0FP16webapi11track__json(hex) {
 function _M0FP46yydawx7moonsat3src3bds8wrap__tk(tk) {
   return tk > 302400 ? tk - 604800 : tk < -302400 ? tk + 604800 : tk;
 }
-function _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t) {
+function _M0FP46yydawx7moonsat3src3bds11eph2pos__ex(eph, t, geo) {
   if (eph.a <= 0) {
-    return _M0FP46yydawx7moonsat3src3bds7eph2posN6recordS110;
+    return _M0FP46yydawx7moonsat3src3bds11eph2pos__exN6recordS110;
   }
   const tk = _M0FP46yydawx7moonsat3src3bds8wrap__tk(t - eph.toe);
   const m = eph.m0 + (Math.sqrt(3.986004418e+14 / (eph.a * eph.a * eph.a)) + eph.delta_n) * tk;
@@ -575,7 +575,6 @@ function _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t) {
   const x = rr * _M0FPC14math3cos(u);
   const y = rr * _M0FPC14math3sin(u);
   const cos_i = _M0FPC14math3cos(ii);
-  const geo = eph.prn <= 5;
   const o = geo ? eph.omega0 + eph.omega_dot * tk - 7.292115e-05 * eph.toes : eph.omega0 + (eph.omega_dot - 7.292115e-05) * tk - 7.292115e-05 * eph.toes;
   const sin_o = _M0FPC14math3sin(o);
   const cos_o = _M0FPC14math3cos(o);
@@ -594,6 +593,10 @@ function _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t) {
   let dts = eph.af0 + eph.af1 * tck + eph.af2 * tck * tck;
   dts = dts - 2 * Math.sqrt(3.986004418e+14 * eph.a) * eph.ecc * sin_e / 89875517873681760;
   return new _M0TP46yydawx7moonsat3src3bds8PosClock(xyz._0, xyz._1, xyz._2, dts);
+}
+function _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t) {
+  const _p = eph.prn;
+  return _M0FP46yydawx7moonsat3src3bds11eph2pos__ex(eph, t, _p <= 5 || _p >= 59 && _p <= 63);
 }
 function _M0FP46yydawx7moonsat3src3bds19satellite__position(eph, t) {
   const p = _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t);
@@ -649,10 +652,14 @@ function _M0FP46yydawx7moonsat3src3bds13ground__track(eph, t0, t1, step) {
   }
   return out;
 }
-function _M0FP46yydawx7moonsat3src3bds16satellite__state(eph, t) {
-  const p0 = _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t);
-  const p1 = _M0FP46yydawx7moonsat3src3bds7eph2pos(eph, t + 0.001);
+function _M0FP46yydawx7moonsat3src3bds20satellite__state__ex(eph, t, geo) {
+  const p0 = _M0FP46yydawx7moonsat3src3bds11eph2pos__ex(eph, t, geo);
+  const p1 = _M0FP46yydawx7moonsat3src3bds11eph2pos__ex(eph, t + 0.001, geo);
   return new _M0TP46yydawx7moonsat3src3bds14SatelliteState(p0.x, p0.y, p0.z, (p1.x - p0.x) / 0.001, (p1.y - p0.y) / 0.001, (p1.z - p0.z) / 0.001, p0.dts, (p1.dts - p0.dts) / 0.001);
+}
+function _M0FP46yydawx7moonsat3src3bds16satellite__state(eph, t) {
+  const _p = eph.prn;
+  return _M0FP46yydawx7moonsat3src3bds20satellite__state__ex(eph, t, _p <= 5 || _p >= 59 && _p <= 63);
 }
 function _M0FP46yydawx7moonsat3src3bds9segs__len(segs) {
   let n = 0;
@@ -825,7 +832,7 @@ function _M0FP46yydawx7moonsat3src3bds19normalize__subframe(bits) {
   const _fixed = _bind._0;
   const _ok = _bind._1;
   if (!_ok) {
-    return _M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS231;
+    return _M0FP46yydawx7moonsat3src3bds19normalize__subframeN6constrS237;
   }
   _M0FP46yydawx7moonsat3src3bds9write__cw(out, 1, _M0FP46yydawx7moonsat3src3bds14word1__cw__pos, _fixed);
   let _tmp$3 = 2;
@@ -1506,4 +1513,4 @@ function _M0FPC14math3cos(_tmp) {
 function _M0FPC14math5atan2(_tmp, _tmp$2) {
   return Math.atan2(_tmp, _tmp$2);
 }
-export { _M0FP16webapi12decode__json as decodeJson, _M0FP16webapi11track__json as trackJson }
+export { _M0FP36yydawx7moonsat6webapi12decode__json as decodeJson, _M0FP36yydawx7moonsat6webapi11track__json as trackJson }

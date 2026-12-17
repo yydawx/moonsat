@@ -13,7 +13,7 @@ priv struct PosClock {
 }
 
 ///|
-fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
+fn eph2pos_ex(eph : Ephemeris, t : Double, geo : Bool) -> PosClock {
   if eph.a <= 0.0 {
     return { x: 0.0, y: 0.0, z: 0.0, dts: 0.0 }
   }
@@ -44,7 +44,6 @@ fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
   let x = rr * @math.cos(u)
   let y = rr * @math.sin(u)
   let cos_i = @math.cos(ii)
-  let geo = eph.prn <= 5
   let o = if geo {
     eph.omega0 + eph.omega_dot * tk - omge * eph.toes
   } else {
@@ -74,15 +73,35 @@ fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
 }
 
 ///|
+/// True for BDS GEO PRNs: BDS-2 GEO are PRN 1..5, BDS-3 GEO are PRN 59..63.
+/// GEO satellites use the ICD special rotation (see eph2pos_ex).
+pub fn is_geo_prn(prn : Int) -> Bool {
+  prn <= 5 || (prn >= 59 && prn <= 63)
+}
+
+///|
+fn eph2pos(eph : Ephemeris, t : Double) -> PosClock {
+  eph2pos_ex(eph, t, is_geo_prn(eph.prn))
+}
+
+///|
 /// Compute satellite position (m), velocity (m/s) and clock at time `t`.
 ///
 /// Velocity uses the same forward-difference scheme as RTKLIB ephpos()
 /// (step 1 ms), so results can be compared value-for-value with the
-/// oracle.
+/// oracle. GEO rotation follows `is_geo_prn`.
 pub fn satellite_state(eph : Ephemeris, t : Double) -> SatelliteState {
-  let p0 = eph2pos(eph, t)
+  satellite_state_ex(eph, t, is_geo_prn(eph.prn))
+}
+
+///|
+/// Like `satellite_state`, with an explicit GEO-rotation switch. Useful
+/// when the PRN is assigned outside the standard numbering (and matches
+/// RTKLIB's `prn <= 5` rule when set to false for PRN 59..63).
+pub fn satellite_state_ex(eph : Ephemeris, t : Double, geo : Bool) -> SatelliteState {
+  let p0 = eph2pos_ex(eph, t, geo)
   let tt = 1.0e-3
-  let p1 = eph2pos(eph, t + tt)
+  let p1 = eph2pos_ex(eph, t + tt, geo)
   {
     x: p0.x,
     y: p0.y,

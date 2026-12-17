@@ -9,17 +9,15 @@ B="${CORE_JS_BUNDLE:-$HOME/.moon/lib/core/_build/js/release/bundle}"
 
 mkdir -p build
 
-"$MOON" build --release --target js >/dev/null
-CORE_DIR=_build/js/release/build/src/bds
+# Build only the bridge packages for the JS target (cmd/bench is native-only).
+"$MOON" build --release --target js webapi >/dev/null
 
-"$MOONC" build-package webapi/api.mbt \
-    -target js -pkg webapi -pkg-type library \
-    -std-path "$B" -i "$CORE_DIR/bds.mi" -o build/webapi.core
-
-"$MOONC" link-core build/webapi.core "$CORE_DIR/bds.core" \
+"$MOONC" link-core \
+    _build/js/release/build/webapi/webapi.core \
+    _build/js/release/build/src/bds/bds.core \
     "$B/builtin/builtin.core" "$B/math/math.core" "$B/double/double.core" \
     "$B/float/float.core" "$B/bigint/bigint.core" "$B/random/random.core" \
-    -main webapi -target js -js-format esm \
+    -main yydawx/moonsat/webapi -target js -js-format esm \
     -exported_functions decode_json:decodeJson,track_json:trackJson \
     -o web/moonsat.js
 

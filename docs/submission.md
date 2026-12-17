@@ -30,7 +30,7 @@ moonsat —— 用纯 MoonBit 实现的北斗 B1I 星历/电文/轨道工具链�
 广播星历轨道与钟差计算（Kepler 迭代 + 摄动 + GEO 特殊旋转，与 RTKLIB 差分对拍
 100 例，最差位置误差 3.0e-7 m），以及几何/DOP/可见性、星下点轨迹 SVG 与静态交互
 网页 demo。物理层约定另经 SignalSim 独立实现交叉验证（BCH 2048/2048、交织
-2000/2000 一致）。已发布 mooncakes：yydawx/moonsat@0.4.0；仓库 Apache-2.0，
+2000/2000 一致）。已发布 mooncakes：yydawx/moonsat@0.5.0；仓库 Apache-2.0，
 GitHub Actions 双平台（ubuntu/macOS）全绿。
 ```
 
@@ -40,13 +40,13 @@ GitHub Actions 双平台（ubuntu/macOS）全绿。
 |---|---|
 | MoonBit 为主 | `src/bds/` 全部为 MoonBit；C 代码仅存在于测试 oracle（`vendor/rtklib_ref`，BSD-2） |
 | 仓库公开 | https://github.com/yydawx/moonsat ，提交历史连续（约定式提交，含 `v0.0.1` / `v0.1.0` / `v0.2.0` 标签） |
-| 能够运行 | `moon test` 一键运行 36 个测试；`scripts/conformance.sh` 生成差分夹具；`scripts/serve_web.sh` 启动网页 demo |
+| 能够运行 | `moon test` 一键运行 38 个测试；`scripts/conformance.sh` 生成差分夹具；`scripts/serve_web.sh` 启动网页 demo |
 | 工作有效 | 十二月赛期间从零完成 M0–M3 全部实现（见提交历史与 tag） |
 | 开源合规 | Apache-2.0（根 LICENSE）；RTKLIB oracle 的 BSD-2 许可证与改动说明见 `vendor/rtklib_ref/` |
 | AI 可解释 | 目标/路径/验证方法由参赛者掌握，文档见 `docs/design.md`、`docs/conformance.md` |
 
-另：已发布 mooncakes 包 **yydawx/moonsat@0.4.0**
-（<https://mooncakes.io/docs/yydawx/moonsat>），可直接 `moon add yydawx/moonsat@0.4.0`。
+另：已发布 mooncakes 包 **yydawx/moonsat@0.5.0**
+（<https://mooncakes.io/docs/yydawx/moonsat>），可直接 `moon add yydawx/moonsat@0.5.0`。
 
 ## 复现步骤（验收复核用）
 
@@ -66,7 +66,10 @@ moon test
 # 4) 网页 demo（零依赖静态页；含浏览器内 MoonBit 实时解码）
 ./scripts/serve_web.sh          # http://127.0.0.1:8765
 ./scripts/build_web_bridge.sh   # 重新构建 web/moonsat.js（MoonBit → ESM）
+./scripts/bench.sh              # release 基准（轨道/解码吞吐）
 ```
+
+现场演示动线见 `docs/demo-script.md`（约 5 分钟，页面 + 命令行）。
 
 ## 演示说明（网页 demo）
 

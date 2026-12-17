@@ -524,6 +524,37 @@ function resetPanel() {
   $("fieldPanel").innerHTML = '<div class="panel-empty">悬停或点击任一位域查看解码细节</div>';
 }
 
+/* ---------------- interleave visual ---------------- */
+
+function buildInterleave() {
+  const host = $("interleave");
+  const il = D.d1 && D.d1.interleave;
+  if (!host || !il) return;
+  const air = Array.from(il.air);
+  const data = Array.from(il.data);
+  const airHtml = air
+    .map((b, i) => {
+      let cls;
+      if (i < 22) cls = i % 2 === 0 ? "g1" : "g2";
+      else cls = (i - 22) % 2 === 0 ? "p1" : "p2";
+      return `<span class="il-bit ${cls}">${b}</span>`;
+    })
+    .join("");
+  const dataHtml = data
+    .map((b, i) => `<span class="il-bit ${i < 11 ? "g1" : "g2"}${i === 11 ? " sep" : ""}">${b}</span>`)
+    .join("");
+  host.innerHTML = `
+    <div class="il-title">字 2（30 bit）发射位序 → 解交织恢复数据顺序（ICD 5.1.3：22 位信息按 11+11 顺序分组再交织）</div>
+    <div class="il-row">${airHtml}</div>
+    <div class="il-arrow">▼ <b>解交织</b>：X¹₁X²₁… 奇位 → 组 1（X¹），偶位 → 组 2（X²）；两组码字先做 BCH 纠错，再把信息位拼回 <b>D1..D11 | D12..D22</b></div>
+    <div class="il-row">${dataHtml}</div>
+    <div class="il-legend">
+      <span><i style="background:#f7c896"></i>组 1 信息位（11）</span>
+      <span><i style="background:#a9c1f7"></i>组 2 信息位（11）</span>
+      <span><i style="background:repeating-linear-gradient(45deg,rgba(120,130,165,.35) 0 3px,#eef1f7 3px 6px)"></i>BCH 校验位（4 + 4）</span>
+    </div>`;
+}
+
 /* ---------------- shared clock ---------------- */
 
 function render() {
@@ -582,4 +613,5 @@ window.setLiveTrack = (track) => {
 })();
 
 buildFrameExplorer();
+buildInterleave();
 render();

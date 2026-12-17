@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- GEO: BDS-3 GEO PRN 59..63 now use the ICD special rotation by default
+  (`is_geo_prn`: 1..5 or 59..63); `satellite_state_ex(..., geo)` exposes an
+  explicit override (RTKLIB's `prn <= 5` rule is reproduced with geo=false).
+- Web demo: word-level interleave/de-interleave visual in the frame
+  explorer (on-air X1/X2/parity order vs restored D1..D22 data order).
+- `cmd/bench` + `scripts/bench.sh`: release-mode micro-benchmarks (orbit
+  state ~2.1M/s, D1 decode ~600k frames/s, BCH encode ~430M words/s on
+  Apple silicon).
+- `docs/demo-script.md`: 5-minute acceptance demo walkthrough.
+- 38 tests.
+
 ## 0.4.0
 
 - `webapi/`: browser bridge package (JS backend). `decodeJson` decodes a

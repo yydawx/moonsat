@@ -85,6 +85,13 @@ Remaining gap: a real over-the-air capture would also pin any residual
 ambiguity in symbol-level framing (NH-code secondary coding, bit polarity),
 which is out of scope for the bit-stream decoder exercised here.
 
+## GEO PRN numbering note
+
+RTKLIB applies the BDS GEO rotation only to `prn <= 5`. All conformance
+fixtures stay in PRN 1..20, so the comparison is unaffected. moonsat also
+rotates BDS-3 GEO (PRN 59..63) per the ICD; `satellite_state_ex` with
+`geo=false` reproduces the RTKLIB rule explicitly.
+
 ## ICD time normalisation
 
 `satellite_state` normalises the time differences (tk/tck) to half a week
