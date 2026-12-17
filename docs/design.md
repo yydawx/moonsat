@@ -104,8 +104,8 @@ cmd/demo/       demo CLI: 24-sat MEO shell, ground tracks + sky plot + DOP table
 scripts/gen_demo.sh + scripts/split_demo.py  artifact generation
 ```
 
-The demo currently uses a synthetic BDS-3-like MEO shell (3 planes x 8 slots);
-swapping in decoded broadcast ephemerides (M1) is a one-line change.
+The constellation panels use a synthetic BDS-3-like MEO shell (3 planes x 8
+slots); the live-decode card runs the real D1 pipeline on any pasted frame.
 
 ## Web demo (implemented)
 
@@ -118,8 +118,11 @@ frame with field layouts) and emits `web/data.js`; `web/` is plain
 HTML/CSS/JS with no dependencies. Regenerate with `scripts/gen_web.sh`,
 serve with `scripts/serve_web.sh`.
 
-## M3: real data
+## M3: real data (partial)
 
-- Fixtures from a captured B1I bit stream (source to be confirmed); until
-  then the conformance of the numerical model plus a self-written ICD
-  encoder/decoder round-trip is the quality gate.
+- Real captured B1I bit streams were not found in public data repositories.
+  Physical-layer conventions are instead verified against SignalSim (BCH
+  parity 2048/2048, 11+11 interleaving 2000/2000) plus the 900-bit golden
+  frame lock and a fuzz-lite guard.
+- Open: over-the-air capture (NH secondary coding / polarity), D2 (GEO)
+  message decoding, almanac (subframes 4/5).

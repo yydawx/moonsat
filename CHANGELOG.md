@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- orbit: mirror RTKLIB's Kepler-overflow rule (non-converged solve returns
+  zeros); document the two ICD extensions vs the oracle in the header
+- README/doc polish (test counts, positional decode_d1 example, further
+  reading links); web chip 38 tests
+
 ## 0.5.0
 
 - GEO: BDS-3 GEO PRN 59..63 now use the ICD special rotation by default

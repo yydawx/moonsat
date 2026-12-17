@@ -1,7 +1,10 @@
 // Broadcast ephemeris to satellite position, velocity and clock.
 //
-// Numerically identical to RTKLIB eph2pos()/ephpos() for BDS (SYS_CMP),
-// which lets conformance tests diff both implementations directly.
+// Core model is numerically identical to RTKLIB eph2pos()/ephpos() for BDS
+// (SYS_CMP), which lets conformance tests diff both implementations
+// directly. Two ICD-driven extensions are inert inside the conformance
+// window (|tk| <= 302400 s, PRN 1..20): half-week time normalisation and
+// the BDS-3 GEO rotation for PRN 59..63.
 // Time base: BDT seconds, query time `t` and `Ephemeris::toe` share it.
 
 ///|
@@ -30,6 +33,10 @@ fn eph2pos_ex(eph : Ephemeris, t : Double, geo : Bool) -> PosClock {
     ek = e
     e = e - (e - eph.ecc * @math.sin(e) - m) / (1.0 - eph.ecc * @math.cos(e))
     n = n + 1
+  }
+  // Same overflow rule as RTKLIB: a non-converged Kepler solve yields zeros.
+  if n >= max_iter_kepler {
+    return { x: 0.0, y: 0.0, z: 0.0, dts: 0.0 }
   }
   let sin_e = @math.sin(e)
   let cos_e = @math.cos(e)
