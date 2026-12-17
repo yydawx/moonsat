@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+- `iono.mbt`: ICD 5.2.4.7 Klobuchar-type B1I ionosphere model
+  (`IonoModel::from_d1`, `iono_slant_delay`), reference-vector tested
+  (including the A2/A4 clamps).
+- `spp.mbt`: `solve_spp` Gauss-Newton single point positioning (ECEF +
+  receiver clock) from pseudoranges: transmission-time satellite states,
+  Sagnac term, satellite clock + TGD, optional ionosphere correction,
+  elevation mask, post-fit residual RMS; returns None for <4 sats or
+  singular geometry.
+- `cmd/spp` demo: synthetic constellation, solved position vs truth
+  (0 m at display precision; 4.4 m bias if the ionosphere is ignored).
+- 45 tests.
+
 ## 0.5.2
 
 - Deeper correctness audit: D1 field tables (39/39) and BCH single-error

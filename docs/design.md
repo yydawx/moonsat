@@ -23,6 +23,8 @@ src/bds/
   time.mbt        BDT week/SOW conversions, ICD half-week normalisation
   assembler.mbt   streaming subframe -> message assembly (SOW 6 s steps)
   select.mbt      closest-toe ephemeris selection (week-normalised)
+  iono.mbt        ICD Klobuchar B1I ionosphere delay model
+  spp.mbt         Gauss-Newton single point positioning solver
   orbit_wbtest.mbt          analytic sanity tests
   conformance_generated_wbtest.mbt   generated differential suite (do not edit)
 
