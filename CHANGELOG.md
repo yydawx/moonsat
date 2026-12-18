@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0
+
+- `utc.mbt`: BDT-to-UTC parameters (subframe 5 page 10, ICD 5.2.4.18):
+  `decode_utc_params` / `encode_utc_params` (A0UTC, A1UTC, dt_LS, dt_LSF,
+  WN_LSF, DN) and `utc_from_bdt` implementing all three leap-second cases,
+  including the insertion window (day DN + 2/3 .. DN + 5/4) and WN_LSF
+  modulo 256.
+- `almanac.mbt`: extended almanac pages (subframe 5 pages 11..23, AmID at
+  bits 291..292, table 5-13) cover satellites 31..63 in decode and encode.
+- `select.mbt`: `select_ephemeris_ex(..., healthy_only)` skips messages
+  flagged unhealthy by SatH1; `select_ephemeris` keeps its behaviour.
+- 57 tests.
+
 ## 0.7.0
 
 - `almanac.mbt`: D1 almanac pages (subframe 4 pages 1..24 -> satellites

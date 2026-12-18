@@ -1,7 +1,8 @@
 // D1 almanac pages (ICD 5.2.4.15): subframe 4 pages 1..24 carry satellites
-// 1..24, subframe 5 pages 1..6 carry satellites 25..30. Each page shares
-// one 10-field layout (gnss-sdr "SUBFRAME 4 AND PAGES 1 THROUGH 6 IN
-// SUBFRAME 5"); extended pages 11..23 of subframe 5 are out of scope.
+// 1..24, subframe 5 pages 1..6 carry satellites 25..30. Subframe 5 pages
+// 11..23 carry the extended almanac for satellites 31..63 (AmID at bits
+// 291..292, table 5-13), gated in the broadcast stream by AmEpID == "11"
+// carried on the regular pages. All pages share one 10-field layout.
 
 ///|
 let p_al_sqrt_a : Array[(Int, Int)] = [(51, 2), (61, 22)]
@@ -37,6 +38,10 @@ let p_al_m0 : Array[(Int, Int)] = [(259, 4), (271, 20)]
 let p_al_pnum : Array[(Int, Int)] = [(44, 7)]
 
 ///|
+/// AmID / AmEpID (same 2-bit tail field, interpreted per page type).
+let p_al_amid : Array[(Int, Int)] = [(291, 2)]
+
+///|
 /// Raw almanac page fields (satellite 1..30).
 pub(all) struct Almanac {
   sat_id : Int
@@ -53,7 +58,9 @@ pub(all) struct Almanac {
 }
 
 ///|
-/// Decode an almanac page (subframe 4 page 1..24 or subframe 5 page 1..6).
+/// Decode an almanac page: subframe 4 page 1..24 (satellites 1..24),
+/// subframe 5 page 1..6 (satellites 25..30) or subframe 5 page 11..23
+/// (extended satellites 31..63 selected by AmID, table 5-13).
 pub fn decode_almanac(bits : BitVec) -> Result[Almanac, D1Error] {
   match normalize_subframe(bits) {
     Err(e) => Err(e)
@@ -64,8 +71,30 @@ pub fn decode_almanac(bits : BitVec) -> Result[Almanac, D1Error] {
       }
       let page = b.get_unsigned(p_al_pnum).to_int()
       let sat_id = match hdr.id {
-        4 => if page >= 1 && page <= 24 { page } else { return Err(BadAlmanacPage(page)) }
-        5 => if page >= 1 && page <= 6 { page + 24 } else { return Err(BadAlmanacPage(page)) }
+        4 =>
+          if page >= 1 && page <= 24 {
+            page
+          } else {
+            return Err(BadAlmanacPage(page))
+          }
+        5 => {
+          if page >= 1 && page <= 6 {
+            page + 24
+          } else if page >= 11 && page <= 23 {
+            let amid = b.get_unsigned(p_al_amid).to_int()
+            if amid == 1 {
+              31 + page - 11
+            } else if amid == 2 {
+              44 + page - 11
+            } else if amid == 3 && page <= 17 {
+              57 + page - 11
+            } else {
+              return Err(BadAlmanacPage(page))
+            }
+          } else {
+            return Err(BadAlmanacPage(page))
+          }
+        }
         _ => return Err(BadAlmanacPage(page))
       }
       Ok({
@@ -86,15 +115,22 @@ pub fn decode_almanac(bits : BitVec) -> Result[Almanac, D1Error] {
 }
 
 ///|
-/// Encode an almanac page for satellite 1..30 (subframe 4 or 5).
+/// Encode an almanac page for satellite 1..63.
 pub fn encode_almanac(alm : Almanac, sow : Int64) -> BitVec {
   let bits = BitVec::new(subframe_bits)
   if alm.sat_id <= 24 {
     fill_header(bits, 4, sow)
     bits.set_unsigned(p_al_pnum, alm.sat_id.to_int64())
-  } else {
+  } else if alm.sat_id <= 30 {
     fill_header(bits, 5, sow)
     bits.set_unsigned(p_al_pnum, (alm.sat_id - 24).to_int64())
+  } else {
+    let n = alm.sat_id - 31
+    let amid = n / 13 + 1
+    let page = 11 + n % 13
+    fill_header(bits, 5, sow)
+    bits.set_unsigned(p_al_pnum, page.to_int64())
+    bits.set_unsigned(p_al_amid, amid.to_int64())
   }
   bits.set_unsigned(p_al_toa, alm.toa_raw)
   bits.set_unsigned(p_al_sqrt_a, alm.sqrt_a_raw)

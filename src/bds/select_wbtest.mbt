@@ -50,3 +50,45 @@ test "selector rejects messages outside max_age" {
     None => ()
   }
 }
+
+///|
+test "selector can exclude unhealthy satellites" {
+  let base = sample_d1().with_ephemeris_time(900L, 70000L) // toe = 560000 s
+  let bad_src = base.with_ephemeris_time(900L, 71000L) // toe = 568000 s
+  let (b1, b2, b3) = encode_d1(bad_src)
+  let n1 = match normalize_subframe(b1) {
+    Ok(v) => v
+    Err(_) => fail("sf1 normalization failed")
+  }
+  n1.set(43, !n1.get(43)) // flip SatH1 in data order, then re-seal
+  seal_subframe(n1)
+  let bad = match decode_d1(n1, b2, b3, 11) {
+    Ok(m) => m
+    Err(e) => fail("unhealthy frame decode failed: " + e.to_text())
+  }
+  if bad.is_healthy() {
+    fail("SatH1 flip not reflected in is_healthy")
+  }
+  if bad.toe_raw != 71000L || bad.week != 900L {
+    fail("unhealthy frame lost its ephemeris fields")
+  }
+  let t = bdt_seconds(900, 567000.0) // closer to bad (568000) than good (560000)
+  match select_ephemeris_ex([base, bad], t, 7200.0, false) {
+    Some(m) =>
+      if m.toe_raw != 71000L {
+        fail("healthy filter off should keep the closest message")
+      }
+    None => fail("no selection with filter off")
+  }
+  match select_ephemeris_ex([base, bad], t, 7200.0, true) {
+    Some(m) =>
+      if m.toe_raw != 70000L {
+        fail("healthy filter on picked an unhealthy message")
+      }
+    None => fail("no healthy selection")
+  }
+  match select_ephemeris_ex([bad], t, 7200.0, true) {
+    Some(_) => fail("unhealthy-only set selected a message")
+    None => ()
+  }
+}

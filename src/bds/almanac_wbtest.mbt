@@ -150,3 +150,67 @@ test "almanac position uses the satellite-number inclination rule" {
     fail("almanac clock scaling wrong: \{clk}")
   }
 }
+
+///|
+test "extended almanac pages cover satellites 31 to 63" {
+  let sats = [31, 43, 44, 56, 57, 63]
+  for s in sats {
+    let a = sample_almanac(s)
+    let bits = encode_almanac(a, 302412L)
+    let norm = match normalize_subframe(bits) {
+      Ok(v) => v
+      Err(_) => fail("extended almanac normalization failed")
+    }
+    let hdr = match decode_header(norm) {
+      Ok(h) => h
+      Err(_) => fail("extended almanac header invalid")
+    }
+    if hdr.id != 5 {
+      fail("extended page not in subframe 5 (sat \{s})")
+    }
+    let page = norm.get_unsigned(p_al_pnum).to_int()
+    if page < 11 || page > 23 {
+      fail("extended page out of range: \{page}")
+    }
+    let back = match decode_almanac(bits) {
+      Ok(v) => v
+      Err(e) => fail("extended decode failed (sat \{s}): " + e.to_text())
+    }
+    if !same_almanac(a, back) {
+      fail("extended almanac roundtrip mismatch (sat \{s})")
+    }
+  }
+}
+
+///|
+test "extended almanac pages reject reserved combinations" {
+  // table 5-13: page 18..23 with AmID 11 is reserved.
+  let bits = encode_almanac(sample_almanac(63), 302412L)
+  bits.set_unsigned(p_al_pnum, 18L)
+  bits.set_unsigned(p_al_amid, 3L)
+  seal_subframe(bits)
+  match decode_almanac(bits) {
+    Ok(_) => fail("reserved page 18 / AmID 3 accepted")
+    Err(BadAlmanacPage(18)) => ()
+    Err(_) => fail("wrong error for reserved page 18")
+  }
+  // AmID 00 on an extended page is reserved.
+  let b2 = encode_almanac(sample_almanac(31), 302412L)
+  b2.set_unsigned(p_al_pnum, 11L)
+  b2.set_unsigned(p_al_amid, 0L)
+  seal_subframe(b2)
+  match decode_almanac(b2) {
+    Ok(_) => fail("AmID 0 on page 11 accepted")
+    Err(BadAlmanacPage(11)) => ()
+    Err(_) => fail("wrong error for AmID 0")
+  }
+  // AmID 01 with page 18 maps to satellite 38 (valid).
+  let b3 = encode_almanac(sample_almanac(31), 302412L)
+  b3.set_unsigned(p_al_pnum, 18L)
+  b3.set_unsigned(p_al_amid, 1L)
+  seal_subframe(b3)
+  match decode_almanac(b3) {
+    Ok(a) => if a.sat_id != 38 { fail("page 18 / AmID 1 should be satellite 38") }
+    Err(e) => fail("page 18 / AmID 1 rejected: " + e.to_text())
+  }
+}

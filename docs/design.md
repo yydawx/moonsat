@@ -22,10 +22,13 @@ src/bds/
                   velocity via RTKLIB's forward-difference scheme (1 ms)
   time.mbt        BDT week/SOW conversions, ICD half-week normalisation
   assembler.mbt   streaming subframe -> message assembly (SOW 6 s steps)
-  select.mbt      closest-toe ephemeris selection (week-normalised)
+  select.mbt      closest-toe ephemeris selection (week-normalised,
+                  optional SatH1 health filter)
   iono.mbt        ICD Klobuchar B1I ionosphere delay model
   spp.mbt         Gauss-Newton single point positioning solver
-  almanac.mbt     D1 almanac pages: decode/encode + coarse almanac orbit
+  almanac.mbt     D1 almanac pages (satellites 1..63): decode/encode +
+                  coarse almanac orbit
+  utc.mbt         BDT-to-UTC parameters (SF5 p10) + leap-second conversion
   quality.mbt     URA bounds, health helpers (weighted DOP lives in
                   visibility.mbt)
   orbit_wbtest.mbt          analytic sanity tests
@@ -123,6 +126,16 @@ frame with field layouts) and emits `web/data.js`; `web/` is plain
 HTML/CSS/JS with no dependencies. Regenerate with `scripts/gen_web.sh`,
 serve with `scripts/serve_web.sh`.
 
+## M9: UTC, extended almanac, health-aware selection (implemented)
+
+`utc.mbt` decodes/encodes subframe 5 page 10 and converts BDT to UTC
+following ICD 5.2.4.18 (three leap-second cases, insertion window between
+day DN + 2/3 and DN + 5/4 of week WN_LSF, WN_LSF modulo 256).
+`decode_almanac`/`encode_almanac` also handle subframe 5 pages 11..23
+(extended almanac, AmID at bits 291..292, table 5-13: satellites 31..43,
+44..56, 57..63; reserved combinations rejected). `select_ephemeris_ex`
+adds an optional SatH1 health filter.
+
 ## M3: real data (partial)
 
 - Real captured B1I bit streams were not found in public data repositories.
@@ -130,4 +143,4 @@ serve with `scripts/serve_web.sh`.
   parity 2048/2048, 11+11 interleaving 2000/2000) plus the 900-bit golden
   frame lock and a fuzz-lite guard.
 - Open: over-the-air capture (NH secondary coding / polarity), D2 (GEO)
-  message decoding, almanac (subframes 4/5).
+  message decoding, D2 (GEO) message.
