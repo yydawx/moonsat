@@ -6,7 +6,7 @@
 - 参赛者：王雅鹏（GitHub: yydawx）
 - 联系方式：18635338740
 - GitHub 仓库链接：https://github.com/yydawx/moonsat
-- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.8.0`）
+- mooncakes 发布：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.9.0`）
 - 项目方向：MoonBit 国产基础软件 / 卫星导航（GNSS）基础库与工具链
 - 是否为移植项目：否（原创实现；以公开国家标准与开源参考实现做差分验证）
 
@@ -50,6 +50,13 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
   44–56 / 57–63，表 5-13）编解码与历书轨道推算（ICD 表 5-15）；
   URAI→URA 映射（表 5-4）、健康位（SatH1）与加权 DOP；
   `select_ephemeris_ex` 可选跳过不健康卫星；
+- **D2（GEO）导航电文**：D2 与 D1 共用字级 BCH(15,11) 与交织编码；
+  实现子帧 1 第 1–10 页（播发卫星基本导航信息，3 s 一页、150 bit，
+  跨页 MSB/LSB 字段如 a1/Cuc/e/Cic/i0/Ω̇/ω 拼接与符号扩展）解码/编码
+  与流式页周期组装器（页号 +1、SOW +3 s 连续性校验，断点重启），
+  解码结果复用同一 `D1Message` → 星历/轨道/电离层链路；
+  D2 子帧 2–4（完好性/差分）与子帧 5（格网点电离层/历书/时间偏移）
+  为明确边界；
 - **UTC 参数页**：子帧 5 第 10 页 UTC 参数（A0UTC/A1UTC/ΔtLS/ΔtLSF/
   WN_LSF/DN）编解码，按 ICD 5.2.4.18 实现 BDT→UTC 三种闰秒情形换算
   （含闰秒插入窗口与 WN_LSF 模 256）；
@@ -72,11 +79,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
     对拍，BCH 全部 2048 码字一致、30 比特交织 2000 组随机码字一致；
   - 边界与负路径：非法前导码/子帧号/长度、单比特纠错、字段宽度越界、
     同仰角环形几何导致 DOP 奇异等均有专门用例；
-- **测试与 CI**：57 个 MoonBit 测试（含 BCH 全码字空间、编解码往返、
+- **测试与 CI**：62 个 MoonBit 测试（含 BCH 全码字空间、编解码往返、
   错误路径、几何/轨道集成）；GitHub Actions 双平台（ubuntu / macOS）
   `moon test` + 差分夹具跨平台数值复现校验，全部通过；
 - **交付形态**：
-  - mooncakes 库：`yydawx/moonsat@0.8.0`（Apache-2.0）；
+  - mooncakes 库：`yydawx/moonsat@0.9.0`（Apache-2.0）；
   - CLI 演示：`cmd/demo` 生成 24 小时星下点轨迹 SVG、天顶图 SVG、
     DOP 时序表（`scripts/gen_demo.sh`）；
   - 静态网页 demo：`web/`（零第三方依赖），含 24 星星下点动画、
@@ -102,7 +109,8 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
 
 - 不做信号层（捕获、跟踪、NH 二次编码），以位流为输入；
 - 不做精密星历/RTK/PPP，广播星历为米级精度等级；
-- D2（GEO）电文解码未实现（轨道模型已支持 GEO 卫星定位）；
+- D2（GEO）电文仅实现子帧 1 基本导航（星历），子帧 2–4、5 未实现
+  （轨道模型已支持 GEO 卫星定位）；
 - 公开渠道未检索到真实 B1I 采样数据，物理层约定采用独立实现对拍验证，
   真实空口采样的极性与二次编码验证不在本期范围；
 - 不做 RINEX 文件读写（mooncakes 生态已有相关包，可后续互操作）；
@@ -111,11 +119,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码与�
 ## 交付与复现
 
 ```bash
-moon test                 # 57 个单元测试（含 BCH 全码字空间）
+moon test                 # 62 个单元测试（含 BCH 全码字空间）
 ./scripts/conformance.sh  # 重建 RTKLIB 差分夹具并校验（夹具可复现）
 ./scripts/gen_demo.sh     # 生成 SVG 轨迹/天顶图/DOP 表
 ./scripts/serve_web.sh    # 网页 demo：http://127.0.0.1:8765
-moon add yydawx/moonsat@0.8.0  # 作为库引用
+moon add yydawx/moonsat@0.9.0  # 作为库引用
 ```
 
 ## 里程碑（十二月赛期间完成）

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+- `d2.mbt`: D2 (GEO) navigation message, subframe 1 pages 1..10 (basic
+  navigation message of the broadcasting satellite): `decode_d2_header`,
+  `decode_d2_sf1` (10-page cycle -> `D1Message`, fields split MSB/LSB
+  across adjacent pages combined with sign extension),
+  `D2Assembler` (streaming page cycle, SOW +3 s steps, restarts on gaps)
+  and `encode_d2_sf1_page` for round-trip tests. Bit layouts
+  cross-checked against ICD figures 5-14-1..10 and gnss-sdr's `D2_*`
+  tables. D2 subframes 2..4 (integrity/differential) and subframe 5
+  (ionosphere grid, almanac, time offsets) remain out of scope.
+- `D1Error`: `BadD2Page`.
+- 62 tests.
+
 ## 0.8.0
 
 - `utc.mbt`: BDT-to-UTC parameters (subframe 5 page 10, ICD 5.2.4.18):

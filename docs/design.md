@@ -29,6 +29,8 @@ src/bds/
   almanac.mbt     D1 almanac pages (satellites 1..63): decode/encode +
                   coarse almanac orbit
   utc.mbt         BDT-to-UTC parameters (SF5 p10) + leap-second conversion
+  d2.mbt          D2 (GEO) subframe 1 pages 1..10: decode/encode +
+                  streaming page-cycle assembler
   quality.mbt     URA bounds, health helpers (weighted DOP lives in
                   visibility.mbt)
   orbit_wbtest.mbt          analytic sanity tests
@@ -136,6 +138,19 @@ day DN + 2/3 and DN + 5/4 of week WN_LSF, WN_LSF modulo 256).
 44..56, 57..63; reserved combinations rejected). `select_ephemeris_ex`
 adds an optional SatH1 health filter.
 
+## M10: D2 (GEO) navigation message, subframe 1 (implemented)
+
+D2 shares the word-level BCH(15,11) + 11+11 interleaving with D1 (ICD
+5.3.1), so `normalize_subframe` is reused. Subframe 1 pages 1..10 carry the
+broadcasting satellite's basic navigation information, 150 bits per 3 s
+page, with several fields split MSB/LSB across adjacent pages (a1, Cuc, e,
+Cic, i0, omega_dot, omega). `d2.mbt` decodes a contiguous page cycle
+(page step +1, SOW step +3 s) into a `D1Message` so the whole downstream
+pipeline (ephemeris scaling, orbit, ionosphere, selection) applies
+unchanged. Bit layouts were checked against ICD figures 5-14-1..10 and
+gnss-sdr's `D2_*` tables. D2 subframes 2..4 and subframe 5 are out of
+scope.
+
 ## M3: real data (partial)
 
 - Real captured B1I bit streams were not found in public data repositories.
@@ -143,4 +158,4 @@ adds an optional SatH1 health filter.
   parity 2048/2048, 11+11 interleaving 2000/2000) plus the 900-bit golden
   frame lock and a fuzz-lite guard.
 - Open: over-the-air capture (NH secondary coding / polarity), D2 (GEO)
-  message decoding, D2 (GEO) message.
+  message decoding, D2 subframe 1 (GEO).

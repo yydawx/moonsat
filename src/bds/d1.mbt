@@ -17,6 +17,7 @@ pub(all) enum D1Error {
   BchUncorrectable(Int)
   BadAlmanacPage(Int)
   BadUtcPage(Int)
+  BadD2Page(Int)
 }
 
 // --- constant field positions (transmitted bit, length) --------------------
@@ -660,6 +661,7 @@ pub fn D1Error::to_text(self : D1Error) -> String {
     BchUncorrectable(word) => "BCH uncorrectable in word \{word}"
     BadAlmanacPage(page) => "not an almanac page (page \{page})"
     BadUtcPage(page) => "not the UTC parameter page (page \{page})"
+    BadD2Page(page) => "not a D2 subframe 1 navigation page (page \{page})"
   }
 }
 
