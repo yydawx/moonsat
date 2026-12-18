@@ -7,8 +7,8 @@
 
 - 一句话：moonsat 用纯 MoonBit 实现北斗 B1I 电文解码与广播星历轨道计算，
   从"一段电文比特流"一直到"卫星 ECEF 位置/速度/钟差"。
-- 指顶部 chips：GitHub · mooncakes `yydawx/moonsat@0.6.0` · ICD B1I 3.0 ·
-  RTKLIB 对拍 3.0e-7 m · 45 tests · CI。
+- 指顶部 chips：GitHub · mooncakes `yydawx/moonsat@0.7.0` · ICD B1I 3.0 ·
+  RTKLIB 对拍 3.0e-7 m · 51 tests · CI。
 
 ## 2. 星下点轨迹（40 秒）
 
@@ -48,13 +48,16 @@
 ```bash
 moon run cmd/decode        # 电文 hex → 星历 → ECEF + 位精确重编码报告
 moon run cmd/spp           # 伪距 → 接收机位置（SPP）；对照忽略电离层的 4.4 m 偏差
-moon test                  # 45 个测试（BCH 全码字、解交织语义、往返、几何、golden、fuzz）
+moon test                  # 51 个测试（BCH 全码字、解交织语义、往返、几何、golden、fuzz）
 ./scripts/conformance.sh   # RTKLIB 差分对拍 100 例（最差 3.0e-7 m）
 ./scripts/bench.sh         # release 基准：orbit ~2.1M states/s, D1 decode ~600k frames/s
 ```
 
 ## 7. 口径与边界（30 秒，备问）
 
+- **协议覆盖到哪？** D1 子帧 1–3（星历/钟差/电离层）+ 子帧 4/5 历书页
+  （卫星 1–30，含历书粗轨）；URA/健康位/加权 DOP；D2（GEO 电文）与
+  扩展页（31–63）为明确边界。
 - **怎么证明解码是对的？** ① ICD 官方文档逐字段实现；② BCH/交织与独立实现
   SignalSim 对拍（2048 码字 / 2000 组随机数据字）；③ 900-bit 金标准帧回归锁；
   ④ 100 例 RTKLIB 差分（位置 3.0e-7 m）；⑤ 200 帧 fuzz 不崩溃。

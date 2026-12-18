@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- `almanac.mbt`: D1 almanac pages (subframe 4 pages 1..24 -> satellites
+  1..24, subframe 5 pages 1..6 -> satellites 25..30): decode/encode with
+  BCH + de-interleave, and `almanac_position` per ICD table 5-15
+  (i0 = 0.30*pi MEO/IGSO, 0 for GEO; half-week normalised).
+- `quality.mbt`: `ura_from_index` (ICD table 5-4), `D1Message::ura`,
+  `D1Message::is_healthy`; weighted DOP (`dop_weighted`, unit weights
+  reproduce `dop` exactly).
+- 51 tests.
+
 ## 0.6.0
 
 - `iono.mbt`: ICD 5.2.4.7 Klobuchar-type B1I ionosphere model

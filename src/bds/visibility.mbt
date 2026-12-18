@@ -70,9 +70,34 @@ fn inv4(m : Array[Double]) -> Array[Double]? {
 /// above `mask` elevation. Returns None with fewer than 4 usable
 /// satellites or a singular geometry.
 pub fn dop(sats : Array[Ecef], obs : Geodetic, mask : Double) -> Dop? {
+  let weights : Array[Double] = []
+  for _ in sats {
+    weights.push(1.0)
+  }
+  dop_weighted(sats, weights, obs, mask)
+}
+
+///|
+/// Weighted DOP: `weights[i]` is the weight of `sats[i]` (e.g. 1/URA^2)
+/// and satellites with non-positive weight are ignored. `weights` must have
+/// the same length as `sats`.
+pub fn dop_weighted(
+  sats : Array[Ecef],
+  weights : Array[Double],
+  obs : Geodetic,
+  mask : Double,
+) -> Dop? {
   let rows : Array[Double] = []
-  let mut used = 0
-  for s in sats {
+  let ws : Array[Double] = []
+  for i, s in sats {
+    let w = if i < weights.length() {
+      weights[i]
+    } else {
+      1.0
+    }
+    if w <= 0.0 {
+      continue
+    }
     let enu = ecef_to_enu(s, obs)
     let rng = (enu.e * enu.e + enu.n * enu.n + enu.u * enu.u).sqrt()
     if rng == 0.0 {
@@ -86,18 +111,19 @@ pub fn dop(sats : Array[Ecef], obs : Geodetic, mask : Double) -> Dop? {
     rows.push(-enu.n / rng)
     rows.push(-enu.u / rng)
     rows.push(1.0)
-    used = used + 1
+    ws.push(w)
   }
+  let used = ws.length()
   if used < 4 {
     return None
   }
-  // Normal matrix G^T G (symmetric 4x4).
+  // Weighted normal matrix G^T W G (symmetric 4x4).
   let g : Array[Double] = []
   for i in 0..<4 {
     for j in 0..<4 {
       let mut acc = 0.0
       for k in 0..<used {
-        acc = acc + rows[k * 4 + i] * rows[k * 4 + j]
+        acc = acc + ws[k] * rows[k * 4 + i] * rows[k * 4 + j]
       }
       g.push(acc)
     }

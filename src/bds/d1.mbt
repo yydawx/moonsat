@@ -15,6 +15,7 @@ pub(all) enum D1Error {
   BadPreamble
   BadSubframeId(Int)
   BchUncorrectable(Int)
+  BadAlmanacPage(Int)
 }
 
 // --- constant field positions (transmitted bit, length) --------------------
@@ -656,6 +657,7 @@ pub fn D1Error::to_text(self : D1Error) -> String {
     BadPreamble => "bad preamble"
     BadSubframeId(id) => "bad subframe id \{id}"
     BchUncorrectable(word) => "BCH uncorrectable in word \{word}"
+    BadAlmanacPage(page) => "not an almanac page (page \{page})"
   }
 }
 

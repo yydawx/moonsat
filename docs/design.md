@@ -25,6 +25,9 @@ src/bds/
   select.mbt      closest-toe ephemeris selection (week-normalised)
   iono.mbt        ICD Klobuchar B1I ionosphere delay model
   spp.mbt         Gauss-Newton single point positioning solver
+  almanac.mbt     D1 almanac pages: decode/encode + coarse almanac orbit
+  quality.mbt     URA bounds, health helpers (weighted DOP lives in
+                  visibility.mbt)
   orbit_wbtest.mbt          analytic sanity tests
   conformance_generated_wbtest.mbt   generated differential suite (do not edit)
 
