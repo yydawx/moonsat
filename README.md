@@ -18,7 +18,7 @@ against RTKLIB** in a seeded differential conformance suite.
 | M0 | Broadcast ephemeris → position / velocity / clock (RTKLIB-conformant) | ✅ |
 | M1 | B1I D1 navigation decoding: preamble sync, BCH(15,11) with 11+11 de-interleaving, field extraction, encoder round-trip | ✅ |
 | M2 | Visibility / GDOP and sub-satellite track SVG demo | ✅ |
-| M3 | Physical-layer cross-check vs an independent implementation (SignalSim); real captures / D2 (GEO) still open | ◐ |
+| M3 | Physical-layer cross-check vs an independent implementation (SignalSim); real over-the-air bit captures still open | ◐ |
 | M4 | Library usability: streaming subframe assembler, ephemeris selection, golden-frame + fuzz guards | ✅ |
 | M5 | Browser live decode: MoonBit compiled to JS runs decoding / orbit / track inside the demo page | ✅ |
 | M6 | Completeness & showcase: BDS-3 GEO PRN 59-63, interleave visual, benchmarks, demo script | ✅ |

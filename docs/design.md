@@ -157,5 +157,8 @@ scope.
   Physical-layer conventions are instead verified against SignalSim (BCH
   parity 2048/2048, 11+11 interleaving 2000/2000) plus the 900-bit golden
   frame lock and a fuzz-lite guard.
-- Open: over-the-air capture (NH secondary coding / polarity), D2 (GEO)
-  message decoding, D2 subframe 1 (GEO).
+- Open: over-the-air bit capture (NH secondary coding / polarity), D2
+  subframes 2..4 (integrity / differential) and subframe 5 (ionosphere
+  grid, almanac, time offsets). D2 subframe 1 (basic navigation) is
+  implemented in M10. Public IGS BRDC broadcast ephemerides (BKG HTTPS
+  mirror, no login) are available for real-parameter cross-checks.
