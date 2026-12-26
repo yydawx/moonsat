@@ -21,7 +21,7 @@ fn main {
     Ok(rs) => rs
     Err(e) => {
       println("parse error: " + e.to_text())
-      return
+      @env.exit(1)
     }
   }
   let mut n_geo = 0
@@ -46,10 +46,24 @@ fn main {
 
   let args = @env.args()
   if args.length() >= 2 {
-    let prn = try! @string.parse_int(args[1])
+    let prn = try @string.parse_int(args[1]) catch {
+      _ => {
+        println("error: PRN argument must be an integer, got '\{args[1]}'")
+        @env.exit(1)
+      }
+    } noraise {
+      v => v
+    }
+    if prn < 1 || prn > 63 {
+      println("error: PRN must be in 1..63, got \{prn}")
+      @env.exit(1)
+    }
+    let mut found = false
     for r in recs {
       if r.prn == prn {
-        println("PRN C\{r.prn} class=\{@bds.orbit_class(r.prn, r.eph.a)} a=\{f(r.eph.a / 1.0e3, 3)} km e=\{f(r.eph.ecc, 6)} URA=\{r.ura} m TGD1=\{f(r.tgd1 * 1.0e9, 2)} ns healthy=\{r.healthy}")
+        found = true
+        let tag = if r.prn < 10 { "0\{r.prn}" } else { r.prn.to_string() }
+        println("PRN C\{tag} class=\{@bds.orbit_class(r.prn, r.eph.a)} a=\{f(r.eph.a / 1.0e3, 3)} km e=\{f(r.eph.ecc, 6)} URA=\{r.ura} m TGD1=\{f(r.tgd1 * 1.0e9, 2)} ns healthy=\{r.healthy}")
         let bj : @bds.Geodetic = { lat: @bds.deg(39.9042), lon: @bds.deg(116.4074), height: 50.0 }
         for k in 0..<7 {
           let t = r.eph.toe + (k * 7200).to_double() - 21600.0
@@ -59,6 +73,10 @@ fn main {
           println("  t-toe=\{f(t - r.eph.toe, 0)} s  ECEF km=(\{f(st.x / 1.0e3, 2)}, \{f(st.y / 1.0e3, 2)}, \{f(st.z / 1.0e3, 2)})  lat=\{f(g.lat * 180.0 / @bds.dpi, 2)} lon=\{f(g.lon * 180.0 / @bds.dpi, 2)}  clk=\{f(st.clock_bias * 1.0e6, 3)} us  BJ az/el=\{f(la.az * 180.0 / @bds.dpi, 1)}/\{f(la.el * 180.0 / @bds.dpi, 1)}")
         }
       }
+    }
+    if !found {
+      println("error: PRN C\{prn} not found in bundled RINEX sample")
+      @env.exit(1)
     }
     return
   }

@@ -121,7 +121,7 @@ fn main {
 
   // 2) D1 decode (900-bit frame, BCH check + de-interleave + fields)
   let (b1, b2, b3) = @bds.encode_d1(sample_message())
-  let frames = 10000
+  let frames = 50000
   let mut ok = 0
   let c2 = clock()
   for _ in 0..<frames {
@@ -137,7 +137,7 @@ fn main {
   )
 
   // 3) BCH(15,11) encode micro-benchmark
-  let iters = 2000000
+  let iters = 20000000
   let mut chk = 0
   let c4 = clock()
   for i in 0..<iters {

@@ -22,4 +22,10 @@ export function sppJson(lat_deg: MoonBit.Double,
 
 export function trackJson(hex: MoonBit.String): MoonBit.String;
 
+export function trackJsonPrn(hex: MoonBit.String,
+                             prn: MoonBit.Int): MoonBit.String;
+
 export function decodeJson(hex: MoonBit.String): MoonBit.String;
+
+export function decodeJsonPrn(hex: MoonBit.String,
+                              prn: MoonBit.Int): MoonBit.String;

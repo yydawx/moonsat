@@ -30,6 +30,7 @@ let speed = 300;      // default accelerated playback so motion is visible at on
 let mask = 5;
 
 let bridge = null;
+let liveLoaded = false;
 let series = null;    // reference curves & DOP curve for the displayed day
 let seriesKey = "";
 let curSats = [];
@@ -98,23 +99,36 @@ function render() {
   $("clockMode").textContent = modeText;
   $("play").textContent = playing ? "⏸ 暂停" : "▶ 播放";
   const frac = ((sowNow() - dayStartSow()) / 86400) * 144;
-  $("slider").value = String(Math.min(144, Math.max(0, Math.round(frac))));
+  $("slider").value = String(Math.min(143, Math.max(0, Math.round(frac))));
 
   // explicit data-time annotations
   const meta = series ? series.meta : null;
   if (meta) {
-    const toeMinAbs = meta.week * 604800 + meta.toeMin;
-    const toeMaxAbs = meta.week * 604800 + meta.toeMax;
-    const tocMaxAbs = meta.week * 604800 + meta.tocMax;
-    const toeRange = `${fmtBdt(toeMinAbs, false)} ~ ${fmtBdt(toeMaxAbs, false).slice(11)}`;
+    const hasAbs = Number.isFinite(meta.toeMinAbs) && Number.isFinite(meta.toeMaxAbs) &&
+      Number.isFinite(meta.tocMaxAbs);
+    const toeMinAbs = hasAbs ? meta.toeMinAbs : meta.week * 604800 + meta.toeMin;
+    const toeMaxAbs = hasAbs ? meta.toeMaxAbs : meta.week * 604800 + meta.toeMax;
+    const tocMaxAbs = hasAbs ? meta.tocMaxAbs : meta.week * 604800 + meta.tocMax;
+    const dMin = fmtBdt(toeMinAbs, false);
+    const dMax = fmtBdt(toeMaxAbs, false);
+    const toeRange = `${dMin} ~ ${dMax.slice(0, 10) === dMin.slice(0, 10) ? dMax.slice(11) : dMax}`;
     const tocLabel = fmtBdt(tocMaxAbs, false);
     const bm = window.BRDC_META;
-    const fetchedLine = bm && bm.fetchedAtUtc
-      ? `星历抓取更新：${bm.fetchedAtUtc} UTC（BKG IGS nrt 合并）`
-      : `星历来源：内置真实样本（IGS BRDC）`;
+    const fetchedLine = liveLoaded
+      ? (bm && bm.fetchedAtUtc
+        ? `星历抓取更新：${bm.fetchedAtUtc} UTC（BKG IGS nrt 合并）`
+        : `星历来源：已加载实时 RINEX（抓取元数据不可用）`)
+      : `星历来源：内置固定样本（IGS BRDC 2026-12-18，非实时回退）`;
     $("dataTimeBox").innerHTML = `<b>星历数据时间</b>：toe ${toeRange}<br/>最新 toc ${tocLabel} BDT<br/>${fetchedLine}`;
     $("mapTimeNote").innerHTML =
       `<b>当前显示时刻</b>：${bdtStr} BDT（${modeText}）　·　<b>星历数据时间</b>：toe ${toeRange} BDT，最新 toc ${tocLabel} BDT`;
+    const foot = $("footSource");
+    if (foot) {
+      const ft = liveLoaded
+        ? "当前星座：近实时合并北斗星历（BKG IGS nrt 小时合并），页面计算由 MoonBit（JS 后端）完成"
+        : "当前星座：内置固定样本（IGS BRDC 2026-12-18，非实时回退），页面计算由 MoonBit（JS 后端）完成";
+      if (foot.textContent !== ft) foot.textContent = ft;
+    }
   }
 
   // legend counts
@@ -497,7 +511,7 @@ function buildFrameExplorer() {
     row.className = "sf-row";
     const label = document.createElement("div");
     label.className = "sf-label";
-    label.textContent = `SF${sf} · 300 bit → 10 × (11+4 | 2×11+2×4)`;
+    label.textContent = `SF${sf} · 归一化数据序（ICD 位号，斜纹 = BCH 奇偶位槽）`;
     row.appendChild(label);
 
     const bits = document.createElement("div");
@@ -569,7 +583,7 @@ function showField(f, el, pinned) {
     <div class="panel-sf">SF${sf} · ${width} bit · ${segs.length / 2} 段${pinned ? " · 已固定" : ""}</div>
     <div class="panel-row"><span>原始值</span><b>${raw}</b></div>
     <div class="panel-row"><span>物理量</span><b>${phys || "—"}</b></div>
-    <div class="panel-segs">比特位 ${segText.join(" ")}（1-based 发送位序，含 BCH 边界跳段）</div>
+    <div class="panel-segs">比特位 ${segText.join(" ")}（1-based 数据序位号，跨字跳过奇偶位槽，非发送交织位序）</div>
   `;
 }
 
@@ -635,6 +649,7 @@ $("nowBtn").addEventListener("click", () => {
 
 $("slider").addEventListener("input", (ev) => {
   simBdt = dayStartAbs + Number(ev.target.value) * STEP;
+  dayStartAbs = Math.floor(simBdt / 86400) * 86400;
   render();
 });
 
@@ -675,7 +690,10 @@ render();
         if (resp.ok) {
           const txt = await resp.text();
           const parsed = m.setRinexText(txt);
-          if (parsed > 0) n = parsed;
+          if (parsed > 0) {
+            n = parsed;
+            liveLoaded = true;
+          }
         }
       } catch (_) { /* keep default sample */ }
     }
@@ -694,16 +712,13 @@ render();
           simBdt = realBdtSec();
         } else {
           simBdt += 0.1 * speed;
-          if (simBdt - dayStartAbs >= 86400) {
-            simBdt = dayStartAbs + ((simBdt - dayStartAbs) % 86400);
-          }
         }
       }
       const newDay = Math.floor(simBdt / 86400) * 86400;
       if (newDay !== dayStartAbs) dayStartAbs = newDay;
       render();
       tickCount++;
-      if (tickCount % 10 === 0) window.dispatchEvent(new Event("sim-refresh"));
+      if (playing && tickCount % 10 === 0) window.dispatchEvent(new Event("sim-refresh"));
     }, 100);
   } catch (e) {
     $("dataTimeBox").textContent = "MoonBit JS 桥加载失败：" + e;

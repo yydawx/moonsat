@@ -1,12 +1,13 @@
 // Live decode card: imports the MoonBit library compiled to JS (web/moonsat.js).
 // All decoding, orbit computation and ground-track generation below run in
 // the browser — nothing here is precomputed.
-import { decodeJson, trackJson, sppJson } from "./moonsat.js";
+import { decodeJsonPrn, trackJsonPrn, sppJson } from "./moonsat.js";
 
 const $ = (id) => document.getElementById(id);
 const hexArea = $("liveHex");
 const status = $("liveStatus");
 const result = $("liveResult");
+const prnEl = $("livePrn");
 
 if (!hexArea.value) {
   hexArea.value = window.MOONSAT.d1.hex;
@@ -22,7 +23,7 @@ function renderResult(r) {
     return;
   }
   result.innerHTML = `
-    <div class="panel-title">解码成功 · WN ${r.week} · SOW ${r.sow} s</div>
+    <div class="panel-title">解码成功 · PRN ${r.prn ?? "—"}（${r.orbitClass || "—"} 轨道模型）· WN ${r.week} · SOW ${r.sow} s</div>
     <div class="live-sec">广播星历</div>
     <div class="live-grid">
       <div class="panel-row"><span>toe / toc</span><b>${r.toe} / ${r.toc} s</b></div>
@@ -45,7 +46,8 @@ function renderResult(r) {
 
 function decodeNow() {
   try {
-    const r = JSON.parse(decodeJson(hexArea.value.trim()));
+    const prn = prnEl ? Number(prnEl.value) : 11;
+    const r = JSON.parse(decodeJsonPrn(hexArea.value.trim(), prn));
     renderResult(r);
     return r;
   } catch (e) {
@@ -58,10 +60,12 @@ function decodeNow() {
 }
 
 $("liveDecode").addEventListener("click", decodeNow);
+if (prnEl) prnEl.addEventListener("change", decodeNow);
 
 $("liveTrack").addEventListener("click", () => {
   try {
-    const r = JSON.parse(trackJson(hexArea.value.trim()));
+    const prn = prnEl ? Number(prnEl.value) : 11;
+    const r = JSON.parse(trackJsonPrn(hexArea.value.trim(), prn));
     if (!r.ok) {
       result.innerHTML = `<div class="live-error">轨迹失败：${r.error}</div>`;
       return;
@@ -101,6 +105,13 @@ decodeNow();
   };
 
   function run() {
+    if ([latEl, lonEl, maskEl, noiseEl].some((el) => el.value.trim() === "")) {
+      out.innerHTML = '<div class="live-error">请填写完整的经纬度、截止仰角与噪声参数</div>';
+      st.textContent = "参数为空";
+      st.classList.remove("ok");
+      st.classList.add("err");
+      return;
+    }
     const lat = Number(latEl.value);
     const lon = Number(lonEl.value);
     const mask = Number(maskEl.value);
@@ -117,6 +128,13 @@ decodeNow();
       }
       const fmt6 = (x) => Number(x).toFixed(5);
       const mainSol = r.iono || r.noIono;
+      if (!mainSol) {
+        out.innerHTML = '<div class="live-error">无有效解算结果</div>';
+        st.textContent = "无法解算";
+        st.classList.remove("ok");
+        st.classList.add("err");
+        return;
+      }
       const eIono = r.iono ? r.iono.err3d : NaN;
       const eRaw = r.noIono ? r.noIono.err3d : NaN;
       const maxErr = Math.max(Number.isFinite(eIono) ? eIono : 0, Number.isFinite(eRaw) ? eRaw : 0, 1e-6);

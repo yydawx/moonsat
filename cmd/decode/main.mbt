@@ -1,8 +1,8 @@
 // End-to-end decoder CLI: 900-bit D1 hex (or the built-in sample) ->
 // ephemeris fields -> ECEF position / velocity / clock.
 //
-//   moon run cmd/decode              # built-in sample message
-//   moon run cmd/decode -- <225 hex chars>
+//   moon run cmd/decode                          # built-in sample message
+//   moon run cmd/decode -- <225 hex chars> [prn]   # PRN defaults to 11 (D1 SF1-3 carry no PRN)
 
 ///|
 fn sample_message() -> @bds.D1Message {
@@ -54,7 +54,7 @@ fn f(x : Double, nd : Int) -> String {
     s = s * 10.0
   }
   let v = x * s
-  let r = if v >= 0.0 { (v + 0.5).to_int() } else { (v - 0.5).to_int() }
+  let r = if v >= 0.0 { (v + 0.5).to_int64() } else { (v - 0.5).to_int64() }
   (r.to_double() / s).to_string()
 }
 
@@ -92,6 +92,23 @@ fn print_state(label : String, eph : @bds.Ephemeris, t : Double) -> Unit {
 ///|
 fn main {
   let args = @env.args()
+  let prn = if args.length() > 2 {
+    let p = try @string.parse_int(args[2]) catch {
+      _ => {
+        println("error: PRN must be an integer in 1..63, got '\{args[2]}'")
+        @env.exit(1)
+      }
+    } noraise {
+      v => v
+    }
+    if p < 1 || p > 63 {
+      println("error: PRN must be in 1..63, got \{p}")
+      @env.exit(1)
+    }
+    p
+  } else {
+    11
+  }
   let user_hex = if args.length() > 1 { Some(args[1]) } else { None }
   let mut bad_input = false
   let user_bits : @bds.BitVec? = match user_hex {
@@ -114,7 +131,7 @@ fn main {
     None => None
   }
   if bad_input {
-    return
+    @env.exit(1)
   }
   let (sf1, sf2, sf3, source) = match user_bits {
     Some(bits) => (
@@ -130,20 +147,20 @@ fn main {
   }
   println("moonsat D1 decode — \{source}")
   println("hex: \{sf1.to_hex()}\{sf2.to_hex()}\{sf3.to_hex()}")
-  let msg = match @bds.decode_d1(sf1, sf2, sf3, 11) {
+  let msg = match @bds.decode_d1(sf1, sf2, sf3, prn) {
     Ok(m) => m
     Err(e) => {
       println("decode error: \{e.to_text()}")
-      return
+      @env.exit(1)
     }
   }
-  println("frame OK: SF1/2/3 preamble + BCH(15,11) verified, 11+11 de-interleaved")
+  println("frame OK: SF1/2/3 preamble checked, BCH(15,11) single-bit-corrected, 11+11 de-interleaved")
   println(
-    "msg: PRN 11 · WN \{msg.week} · SOW \{msg.sow} s · URAI \{msg.urai} · SatH1 \{msg.sath1} · AODC \{msg.aodc} · AODE \{msg.aode}",
+    "msg: assumed PRN \{prn} (not in D1 SF1-3) · WN \{msg.week} · SOW \{msg.sow} s · URAI \{msg.urai} · SatH1 \{msg.sath1} · AODC \{msg.aodc} · AODE \{msg.aode}",
   )
   let eph = msg.to_ephemeris()
   println(
-    "eph: toe=\{f(eph.toe, 0)} s toc=\{f(eph.toc, 0)} s a=\{f(eph.a, 1)} m e=\{f(eph.ecc, 8)}",
+    "eph: toe=\{f(eph.toe, 0)} s toc=\{f(eph.toc, 0)} s a=\{f(eph.a, 1)} m e=\{f(eph.ecc, 8)} class=\{@bds.orbit_class(prn, eph.a)}",
   )
   println(
     "     i0=\{f(eph.i0, 6)} Ω0=\{f(eph.omega0, 6)} ω=\{f(eph.omega, 6)} M0=\{f(eph.m0, 6)}",

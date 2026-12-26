@@ -56,6 +56,15 @@ fn sample_message() -> @bds.D1Message {
 }
 
 ///|
+fn field_unsigned(name : String) -> Bool {
+  match name {
+    "Pre" | "FraID" | "SOW" | "SatH1" | "AODC" | "URAI" | "WN" | "t_oc" |
+    "AODE" | "e" | "√A" | "t_oe(hi)" | "t_oe(lo)" => true
+    _ => false
+  }
+}
+
+///|
 fn sig_segs(segs : Array[(Int, Int)]) -> String {
   let sb = StringBuilder()
   sb.write_string("[")
@@ -223,13 +232,26 @@ fn main {
     Ok(m) => m
     Err(_) => fail("decode failed in generator")
   }
+  // FieldSpec.segs are normalized data-order positions: read them on
+  // normalize_subframe output, never on raw on-air frames.
+  let norms : Array[@bds.BitVec] = []
+  for sf in sfs {
+    match @bds.normalize_subframe(sf) {
+      Ok(nb) => norms.push(nb)
+      Err(e) => fail("normalize failed in generator: \{e.to_text()}")
+    }
+  }
   let eph = decoded.to_ephemeris()
   for i, spec in @bds.d1_field_specs() {
     if i > 0 {
       sb.write_string(",")
     }
-    let bits = sfs[spec.sf - 1]
-    let raw = bits.get_signed(spec.segs)
+    let bits = norms[spec.sf - 1]
+    let raw = if field_unsigned(spec.name) {
+      bits.get_unsigned(spec.segs)
+    } else {
+      bits.get_signed(spec.segs)
+    }
     let phys = field_physical(spec.name, decoded, eph)
     sb.write_string("[\{spec.sf},\"\{spec.name}\",")
     sb.write_string("\{sig_segs(spec.segs)},\{raw},\"\{phys}\"]")

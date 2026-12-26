@@ -77,29 +77,38 @@ fn main {
     beta2: 0.0,
     beta3: 0.0,
   }
-  // Forward model -> synthetic pseudoranges.
+  // Physical forward model: flight time from geometric range only, satellite
+  // ECEF rotated into reception frame by R_z(-omge*tau), plus clock and iono.
   let obs : Array[@bds.SatObs] = []
   for e in ephs {
-    let st0 = @bds.satellite_state(e, t - 0.075)
-    let la0 = @bds.look_angle({ x: st0.x, y: st0.y, z: st0.z }, truth_g)
-    if la0.el < @bds.deg(10.0) {
+    let mut tau = 0.075
+    let mut rho_exact = 0.0
+    let mut b_sv = 0.0
+    let mut xs_e = 0.0
+    let mut ys_e = 0.0
+    let mut zs_e = 0.0
+    for _ in 0..<6 {
+      let st = @bds.satellite_state(e, t - tau)
+      let ang = @bds.omge_bds * tau
+      let ca = @math.cos(ang)
+      let sa = @math.sin(ang)
+      xs_e = st.x * ca + st.y * sa
+      ys_e = -st.x * sa + st.y * ca
+      zs_e = st.z
+      let dx = xs_e - truth.x
+      let dy = ys_e - truth.y
+      let dz = zs_e - truth.z
+      rho_exact = (dx * dx + dy * dy + dz * dz).sqrt()
+      b_sv = st.clock_bias - tgd
+      tau = rho_exact / @bds.c_light
+    }
+    let la = @bds.look_angle({ x: xs_e, y: ys_e, z: zs_e }, truth_g)
+    if !(la.el >= @bds.deg(10.0)) {
       continue
     }
-    let mut tau = 0.075
-    let mut pr = 0.0
-    for _ in 0..<4 {
-      let st = @bds.satellite_state(e, t - tau)
-      let dx = st.x - truth.x
-      let dy = st.y - truth.y
-      let dz = st.z - truth.z
-      let rho = (dx * dx + dy * dy + dz * dz).sqrt() +
-        @bds.omge_bds * (st.x * truth.y - st.y * truth.x) / @bds.c_light
-      let la = @bds.look_angle({ x: st.x, y: st.y, z: st.z }, truth_g)
-      let iono_m = @bds.c_light *
-        @bds.iono_slant_delay(model, truth_g.lat, truth_g.lon, la.az, la.el, t)
-      pr = rho + clock_m - @bds.c_light * (st.clock_bias - tgd) + iono_m
-      tau = pr / @bds.c_light
-    }
+    let iono_m = @bds.c_light *
+      @bds.iono_slant_delay(model, truth_g.lat, truth_g.lon, la.az, la.el, t)
+    let pr = rho_exact + clock_m - @bds.c_light * b_sv + iono_m
     obs.push({ prn: e.prn, pr, tgd })
   }
 
@@ -118,11 +127,17 @@ fn main {
       println("stats   : used=\{r.used} iter=\{r.iterations} rms=\{f(r.rms, 4)} m")
       println("3D error (with iono+TGD): \{f(err3d(r, truth), 4)} m")
     }
-    None => println("no solution")
+    None => {
+      println("no solution")
+      @env.exit(1)
+    }
   }
   match @bds.solve_spp(obs, ephs, t, None, @bds.deg(5.0)) {
     Some(r) =>
       println("3D error (ignoring ionosphere): \{f(err3d(r, truth), 3)} m")
-    None => println("no solution without iono")
+    None => {
+      println("no solution without iono")
+      @env.exit(1)
+    }
   }
 }

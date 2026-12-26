@@ -13,26 +13,39 @@ on:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Never cancel an in-flight GitHub Pages deployment.
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Refresh near-real-time BDS ephemerides from BKG IGS nrt
+        run: python3 scripts/fetch_nrt_bds.py --allow-stale
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-      - name: Refresh near-real-time BDS ephemerides from BKG IGS nrt
-        run: python3 scripts/fetch_nrt_bds.py --allow-stale
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web
       - id: deployment
         uses: actions/deploy-pages@v4

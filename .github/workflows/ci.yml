@@ -42,9 +42,26 @@ jobs:
       - name: Unit tests
         run: moon test
 
+      - name: Offline NRT fetcher unit tests
+        if: runner.os == 'Linux'
+        run: python3 scripts/test_fetch_nrt_bds.py
+
+      - name: Generated tests in sync with committed CSVs
+        run: python3 scripts/check_fixtures_sync.py
+
       - name: Build browser bridge (MoonBit -> ESM)
         if: runner.os == 'Linux'
         run: ./scripts/build_web_bridge.sh
+
+      - name: Committed browser bridge in sync
+        if: runner.os == 'Linux'
+        run: git diff --exit-code -- web/moonsat.js
+
+      - name: JS backend tests (core + webapi)
+        if: runner.os == 'Linux'
+        run: |
+          moon test --target js -p src/bds
+          moon test --target js -p webapi
 
   conformance:
     name: differential conformance vs RTKLIB
@@ -72,4 +89,6 @@ jobs:
         run: ./scripts/conformance.sh
 
       - name: Fixtures reproducible within tolerance
-        run: python3 scripts/check_reproducible.py build/expected_head.csv testdata/conformance_expected.csv
+        run: |
+          python3 scripts/check_reproducible.py build/expected_head.csv testdata/conformance_expected.csv
+          python3 scripts/check_reproducible.py build/rinex_expected_head.csv testdata/rinex_oracle_expected.csv

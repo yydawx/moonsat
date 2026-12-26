@@ -17,11 +17,11 @@
       <p class="sub">用纯 MoonBit 从 B1I 电文算到卫星轨道与接收机位置 —— 真实北斗星座（37 星）、DOP、D1 帧位级浏览器，浏览器里实时解码与 SPP 定位。</p>
       <div class="chips">
         <a class="chip" href="https://github.com/yydawx/moonsat" target="_blank" rel="noreferrer">GitHub</a>
-        <a class="chip" href="https://mooncakes.io/docs/yydawx/moonsat" target="_blank" rel="noreferrer">mooncakes</a>
+        <a class="chip" href="https://mooncakes.io/docs/yydawx/moonsat" target="_blank" rel="noreferrer">mooncakes 0.10.3</a>
         <span class="chip ghost">ICD B1I 3.0</span>
         <span class="chip ghost">真实 IGS BRDC 星历</span>
         <span class="chip ghost">RTKLIB 真实数据 Δ1.3e-7 m</span>
-        <span class="chip ghost" id="testChip">74 tests · CI</span>
+        <span class="chip ghost" id="testChip">97 tests · CI</span>
       </div>
     </div>
     <div class="clock-card">
@@ -30,7 +30,7 @@
       <div class="clock-sub" id="clockSub">--</div>
       <div class="controls">
         <button id="play" class="btn primary" aria-label="播放/暂停">⏸ 暂停</button>
-        <input id="slider" class="slider" type="range" min="0" max="144" step="1" value="0" />
+        <input id="slider" class="slider" type="range" min="0" max="143" step="1" value="0" />
       </div>
       <div class="clock-extra">
         <select id="speed" class="select" aria-label="播放倍率">
@@ -133,9 +133,10 @@
           <label class="hex-label" for="liveHex">D1 电文 · 900 bit（225 hex，可直接粘贴替换）</label>
           <textarea id="liveHex" spellcheck="false" autocomplete="off"></textarea>
           <div class="live-actions">
+            <label class="live-note" for="livePrn">PRN（轨道模型参数） <input id="livePrn" class="num-input" type="number" min="1" max="63" step="1" value="11" /></label>
             <button id="liveDecode" class="btn primary">解码</button>
             <button id="liveTrack" class="btn ghost-btn">画 24 h 轨迹</button>
-            <span class="live-note">解码 / 轨道 / 轨迹均由页面里的 MoonBit 完成（非预渲染数据）</span>
+            <span class="live-note">D1 子帧 1–3 不含 PRN</span>
           </div>
         </div>
         <div class="live-result" id="liveResult">
@@ -168,7 +169,7 @@
   <footer class="foot">
     <span>moonsat · pure MoonBit · BDS B1I D1/D2 · SPP</span>
     <span class="dot">·</span>
-    <span>星座为 IGS BRDC 2026-12-18 真实北斗广播星历（37 星），页面计算由 MoonBit（JS 后端）完成</span>
+    <span id="footSource">星座为内置样本（IGS BRDC 2026-12-18），页面计算由 MoonBit（JS 后端）完成</span>
   </footer>
 </main>
 

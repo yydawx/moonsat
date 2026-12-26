@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/math",
   "yydawx/moonsat/src/bds" @bds,
 }
 
