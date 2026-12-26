@@ -101,3 +101,121 @@ pub fn track_json(hex : String) -> String {
   sb.write_string("]}")
   sb.to_string()
 }
+
+///|
+fn spp_branch(
+  obs : Array[@bds.SatObs],
+  ephs : Array[@bds.Ephemeris],
+  t : Double,
+  model : @bds.IonoModel?,
+  mask_deg : Double,
+  truth : @bds.Ecef,
+  origin : @bds.Geodetic,
+) -> String {
+  match @bds.solve_spp(obs, ephs, t, model, @bds.deg(mask_deg)) {
+    None => "null"
+    Some(r) => {
+      let dx = r.x - truth.x
+      let dy = r.y - truth.y
+      let dz = r.z - truth.z
+      let err3d = (dx * dx + dy * dy + dz * dz).sqrt()
+      let enu = @bds.ecef_to_enu({ x: r.x, y: r.y, z: r.z }, origin)
+      let err_h = (enu.e * enu.e + enu.n * enu.n).sqrt()
+      let lat = r.lat * 180.0 / @bds.dpi
+      let lon = r.lon * 180.0 / @bds.dpi
+      "{\"lat\":" + f(lat, 6) +
+      ",\"lon\":" + f(lon, 6) +
+      ",\"h\":" + f(r.height, 2) +
+      ",\"err3d\":" + f(err3d, 4) +
+      ",\"errH\":" + f(err_h, 4) +
+      ",\"errV\":" + f(enu.u.abs(), 4) +
+      ",\"used\":" + r.used.to_string() +
+      ",\"iters\":" + r.iterations.to_string() +
+      ",\"rms\":" + f(r.rms, 4) +
+      ",\"clkM\":" + f(r.clock_bias * @bds.c_light, 4) + "}"
+    }
+  }
+}
+
+///|
+/// Solve SPP in the browser using real IGS BRDC BDS ephemerides and real
+/// BDSA/BDSB Klobuchar coefficients: synthesizes pseudoranges for a
+/// receiver at (lat_deg, lon_deg) at BDT seconds-of-week `sow`, then solves
+/// twice on identical observations (with and without ionosphere
+/// correction) and returns both solutions as JSON.
+pub fn spp_json(
+  lat_deg : Double,
+  lon_deg : Double,
+  sow : Double,
+  mask_deg : Double,
+  noise_m : Double,
+) -> String {
+  if lat_deg < -90.0 || lat_deg > 90.0 || lon_deg < -180.0 || lon_deg > 180.0 ||
+    mask_deg < 0.0 || mask_deg > 85.0 || noise_m < 0.0 {
+    return "{\"ok\":false,\"error\":\"参数超出范围\"}"
+  }
+  let recs = match @bds.parse_rinex_nav(@bds.sample_rinex_text()) {
+    Ok(rs) => rs
+    Err(e) => return "{\"ok\":false,\"error\":\"" + e.to_text() + "\"}"
+  }
+  let iono_model : @bds.IonoModel? = @bds.parse_rinex_iono(@bds.sample_rinex_text())
+  let origin : @bds.Geodetic = {
+    lat: @bds.deg(lat_deg),
+    lon: @bds.deg(lon_deg),
+    height: 50.0,
+  }
+  let truth = @bds.geodetic_to_ecef(origin)
+  let clock_m = 12.0
+  let mut seed : Int64 = (lat_deg * 1000.0).to_int64() * 1000003L +
+    (lon_deg * 1000.0).to_int64() * 97L + sow.to_int64() * 31L + 12345L
+  seed = (seed % 2147483646L + 2147483646L) % 2147483646L + 1L
+  let obs : Array[@bds.SatObs] = []
+  let ephs : Array[@bds.Ephemeris] = []
+  let mut n_vis = 0
+  for r in recs {
+    if !r.healthy {
+      continue
+    }
+    let e = r.eph
+    let st0 = @bds.satellite_state(e, sow - 0.075)
+    let la0 = @bds.look_angle({ x: st0.x, y: st0.y, z: st0.z }, origin)
+    if la0.el < @bds.deg(mask_deg) {
+      continue
+    }
+    n_vis = n_vis + 1
+    let mut tau = 0.075
+    let mut pr = 0.0
+    for _ in 0..<4 {
+      let st = @bds.satellite_state(e, sow - tau)
+      let dx = st.x - truth.x
+      let dy = st.y - truth.y
+      let dz = st.z - truth.z
+      let rho = (dx * dx + dy * dy + dz * dz).sqrt() +
+        @bds.omge_bds * (st.x * truth.y - st.y * truth.x) / @bds.c_light
+      let la = @bds.look_angle({ x: st.x, y: st.y, z: st.z }, origin)
+      let iono_m = match iono_model {
+        Some(m) => @bds.c_light * @bds.iono_slant_delay(m, origin.lat, origin.lon, la.az, la.el, sow)
+        None => 0.0
+      }
+      pr = rho + clock_m - @bds.c_light * (st.clock_bias - r.tgd1) + iono_m
+      tau = pr / @bds.c_light
+    }
+    if noise_m > 0.0 {
+      let mut u = 0.0
+      for _ in 0..<2 {
+        seed = (seed * 1103515245L + 12345L) % 2147483647L
+        u = u + seed.to_double() / 2147483647.0
+      }
+      pr = pr + (u - 1.0) * noise_m * 2.449
+    }
+    obs.push({ prn: r.prn, pr, tgd: r.tgd1 })
+    ephs.push(e)
+  }
+  if n_vis < 4 {
+    return "{\"ok\":false,\"error\":\"仰角截止以上可见星不足 4 颗，请降低截止仰角\"}"
+  }
+  let with_iono = spp_branch(obs, ephs, sow, iono_model, mask_deg, truth, origin)
+  let without_iono = spp_branch(obs, ephs, sow, None, mask_deg, truth, origin)
+  "{\"ok\":true,\"sow\":" + f(sow, 0) + ",\"visible\":" + n_vis.to_string() +
+  ",\"iono\":" + with_iono + ",\"noIono\":" + without_iono + "}"
+}

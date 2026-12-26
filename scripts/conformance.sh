@@ -27,5 +27,8 @@ python3 scripts/emit_fixture.py \
   testdata/conformance_cases.csv testdata/conformance_expected.csv \
   > src/bds/conformance_generated_wbtest.mbt
 
+echo "== real BRDC RINEX fixture =="
+python3 scripts/rinex_conformance.py testdata/rinex_bds_sample.rnx build/ref_oracle
+
 echo "== moon test =="
 "$MOON" test

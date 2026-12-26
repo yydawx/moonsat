@@ -14,13 +14,14 @@
     <div class="hero-left">
       <div class="badge">MoonBit × 北斗 B1I</div>
       <h1>moonsat <span class="thin">星历 · 电文 · 轨道</span></h1>
-      <p class="sub">用 MoonBit 从 B1I 电文一路算到卫星坐标 —— 24 星轨道、天顶图与 GDOP、D1 帧位级浏览器，全部数据由 MoonBit 侧预计算。</p>
+      <p class="sub">用纯 MoonBit 从 B1I 电文算到卫星轨道与接收机位置 —— 真实北斗星座（37 星）、DOP、D1 帧位级浏览器，浏览器里实时解码与 SPP 定位。</p>
       <div class="chips">
         <a class="chip" href="https://github.com/yydawx/moonsat" target="_blank" rel="noreferrer">GitHub</a>
         <a class="chip" href="https://mooncakes.io/docs/yydawx/moonsat" target="_blank" rel="noreferrer">mooncakes</a>
         <span class="chip ghost">ICD B1I 3.0</span>
-        <span class="chip ghost">RTKLIB Δ 3.0e-7 m</span>
-        <span class="chip ghost">62 tests · CI</span>
+        <span class="chip ghost">真实 IGS BRDC 星历</span>
+        <span class="chip ghost">RTKLIB 真实数据 Δ1.3e-7 m</span>
+        <span class="chip ghost" id="testChip">71 tests · CI</span>
       </div>
     </div>
     <div class="clock-card">
@@ -37,14 +38,14 @@
   <section class="grid">
     <article class="card wide">
       <div class="card-head">
-        <h2>星下点轨迹 <span class="tag">24 h · 3 面 × 8 星</span></h2>
+        <h2>星下点轨迹 <span class="tag">24 h · 真实北斗 37 星（IGS BRDC）</span></h2>
         <div class="legend" id="planeLegend"></div>
       </div>
       <div class="canvas-wrap map-wrap">
         <canvas id="map"></canvas>
         <div class="tooltip" id="mapTip"></div>
       </div>
-      <p class="hint">点悬停查看星下点；轨迹按轨道面着色，亮线为近 3 小时拖尾。</p>
+      <p class="hint">橙 = GEO 定点，深蓝 = IGSO「8」字轨迹，浅蓝 = MEO 星座；悬停查看 PRN、轨道类型与实时高度，亮线为近 3 小时拖尾。</p>
     </article>
 
     <article class="card">
@@ -69,6 +70,46 @@
           <div class="chips small" id="visList"></div>
         </div>
       </div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>实时单点定位 SPP <span class="tag">浏览器内 MoonBit 解算</span></h2>
+        <span class="live-status" id="sppStatus">待解算</span>
+      </div>
+      <div class="spp-controls">
+        <label>城市
+          <select id="sppCity" class="select">
+            <option value="39.9042,116.4074" selected>北京</option>
+            <option value="31.2304,121.4737">上海</option>
+            <option value="34.3416,108.9398">西安</option>
+            <option value="23.1291,113.2644">广州</option>
+            <option value="43.8256,87.6168">乌鲁木齐</option>
+            <option value="29.6525,91.1721">拉萨</option>
+          </select>
+        </label>
+        <label>纬度 <input id="sppLat" class="num-input" type="number" step="0.01" value="39.9042" /></label>
+        <label>经度 <input id="sppLon" class="num-input" type="number" step="0.01" value="116.4074" /></label>
+        <label>截止仰角
+          <select id="sppMask" class="select">
+            <option value="5" selected>5°</option>
+            <option value="10">10°</option>
+            <option value="15">15°</option>
+          </select>
+        </label>
+        <label>伪距噪声
+          <select id="sppNoise" class="select">
+            <option value="0" selected>0 m（理想）</option>
+            <option value="1">1 m</option>
+            <option value="3">3 m</option>
+          </select>
+        </label>
+        <button id="sppRun" class="btn primary">解算</button>
+      </div>
+      <div class="live-result" id="sppResult">
+        <div class="panel-empty">正在解算…</div>
+      </div>
+      <p class="hint">伪距由真实北斗星历与 BDSA/BDSB 电离层参数正演生成；同一份伪距分别做/不做电离层改正，验证定位精度差。拖动上方时间滑块后松手可按新时刻重算。</p>
     </article>
 
     <article class="card wide">
@@ -114,9 +155,9 @@
   </section>
 
   <footer class="foot">
-    <span>moonsat · pure MoonBit · BDS B1I D1 → ECEF</span>
+    <span>moonsat · pure MoonBit · BDS B1I D1/D2 · SPP</span>
     <span class="dot">·</span>
-    <span>24 星为合成 MEO 构型，星历数据由库预计算</span>
+    <span>星座为 IGS BRDC 2026-12-18 真实北斗广播星历（37 星），页面计算由 MoonBit（JS 后端）完成</span>
   </footer>
 </main>
 

@@ -127,3 +127,16 @@ pub fn satellite_position(eph : Ephemeris, t : Double) -> (Double, Double, Doubl
   let p = eph2pos(eph, t)
   (p.x, p.y, p.z, p.dts)
 }
+
+///|
+/// Orbit class label for constellation displays: "GEO", "IGSO" or "MEO"
+/// (GEO by PRN, IGSO by semi-major axis > 3.5e7 m, otherwise MEO).
+pub fn orbit_class(prn : Int, a : Double) -> String {
+  if is_geo_prn(prn) {
+    "GEO"
+  } else if a > 3.5e7 {
+    "IGSO"
+  } else {
+    "MEO"
+  }
+}

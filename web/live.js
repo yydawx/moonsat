@@ -1,7 +1,7 @@
 // Live decode card: imports the MoonBit library compiled to JS (web/moonsat.js).
 // All decoding, orbit computation and ground-track generation below run in
 // the browser — nothing here is precomputed.
-import { decodeJson, trackJson } from "./moonsat.js";
+import { decodeJson, trackJson, sppJson } from "./moonsat.js";
 
 const $ = (id) => document.getElementById(id);
 const hexArea = $("liveHex");
@@ -78,3 +78,83 @@ $("liveTrack").addEventListener("click", () => {
 
 // Decode the built-in sample immediately so the card shows a result on load.
 decodeNow();
+
+// SPP card: synthesize pseudoranges from real IGS BRDC BDS ephemerides and
+// real BDSA/BDSB ionosphere coefficients inside MoonBit, solve twice.
+(function initSpp() {
+  const latEl = $("sppLat");
+  const lonEl = $("sppLon");
+  const cityEl = $("sppCity");
+  const maskEl = $("sppMask");
+  const noiseEl = $("sppNoise");
+  const out = $("sppResult");
+  const st = $("sppStatus");
+  if (!out || !st) return;
+
+  const barHtml = (label, val, maxVal, color) => {
+    const w = Number.isFinite(val) ? Math.max(3, Math.min(100, (val / maxVal) * 100)) : 0;
+    const txt = Number.isFinite(val) ? (val < 0.01 ? val.toExponential(2) : val.toFixed(3)) : "--";
+    return `<div>
+      <div class="spp-bar-head"><span>${label}</span><b>${txt} m</b></div>
+      <div class="spp-bar-track"><div class="spp-bar-fill" style="width:${w}%;background:${color}"></div></div>
+    </div>`;
+  };
+
+  function run() {
+    const lat = Number(latEl.value);
+    const lon = Number(lonEl.value);
+    const mask = Number(maskEl.value);
+    const noise = Number(noiseEl.value);
+    const sow = window.getSimSow ? window.getSimSow() : window.MOONSAT.meta.t0;
+    try {
+      const r = JSON.parse(sppJson(lat, lon, sow, mask, noise));
+      if (!r.ok) {
+        out.innerHTML = `<div class="live-error">${r.error}</div>`;
+        st.textContent = "无法解算";
+        st.classList.remove("ok");
+        st.classList.add("err");
+        return;
+      }
+      const fmt6 = (x) => Number(x).toFixed(5);
+      const mainSol = r.iono || r.noIono;
+      const eIono = r.iono ? r.iono.err3d : NaN;
+      const eRaw = r.noIono ? r.noIono.err3d : NaN;
+      const maxErr = Math.max(Number.isFinite(eIono) ? eIono : 0, Number.isFinite(eRaw) ? eRaw : 0, 1e-6);
+      out.innerHTML = `
+        <div class="live-grid">
+          <div class="panel-row"><span>纬度</span><b>${fmt6(mainSol.lat)}°</b></div>
+          <div class="panel-row"><span>经度</span><b>${fmt6(mainSol.lon)}°</b></div>
+          <div class="panel-row"><span>高程</span><b>${r.iono ? r.iono.h.toFixed(2) : "--"} m</b></div>
+          <div class="panel-row"><span>用星 / 可见</span><b>${mainSol.used} / ${r.visible}</b></div>
+          <div class="panel-row"><span>迭代次数</span><b>${mainSol.iters} 次</b></div>
+          <div class="panel-row"><span>残差 RMS</span><b>${mainSol.rms.toFixed(4)} m</b></div>
+        </div>
+        <div class="spp-bars">
+          ${barHtml("Klobuchar 电离层改正后 3D 误差", eIono, maxErr, "#4f7cf7")}
+          ${barHtml("忽略电离层 3D 误差", eRaw, maxErr, "#f5a04b")}
+        </div>
+        <div class="panel-sf" style="margin-top:8px">水平 / 垂直误差（改正后）${r.iono ? r.iono.errH.toFixed(3) + " / " + r.iono.errV.toFixed(3) : "--"} m · 钟差 ${mainSol.clkM.toFixed(2)} m</div>`;
+      st.textContent = "已解算";
+      st.classList.add("ok");
+      st.classList.remove("err");
+      if (window.setSppStation) window.setSppStation(lat, lon);
+    } catch (e) {
+      out.innerHTML = `<div class="live-error">SPP 运行时错误：${e}</div>`;
+      st.textContent = "异常";
+      st.classList.remove("ok");
+      st.classList.add("err");
+    }
+  }
+
+  cityEl.addEventListener("change", () => {
+    const [la, lo] = cityEl.value.split(",");
+    latEl.value = la;
+    lonEl.value = lo;
+    run();
+  });
+  for (const el of [latEl, lonEl, maskEl, noiseEl]) el.addEventListener("change", run);
+  $("sppRun").addEventListener("click", run);
+  $("slider").addEventListener("change", run);
+  run();
+  window.__runSpp = run;
+})();

@@ -193,3 +193,31 @@ pub fn almanac_position(alm : Almanac, t : Double) -> (Double, Double, Double, D
   let clk = af0 + af1 * tk
   (px, py, pz, clk)
 }
+
+///|
+/// Resolve the 8-bit almanac week number `WNa` to a full BDT week nearest
+/// to `week` (within +/-128 weeks, ICD modulo-256 week convention).
+pub fn resolve_wna(wna : Int, week : Int) -> Int {
+  let mut diff = ((wna - week) % 256 + 256) % 256
+  if diff > 128 {
+    diff = diff - 256
+  }
+  week + diff
+}
+
+///|
+/// Almanac position and clock at an absolute BDT time `t_abs` (in seconds
+/// since the BDT epoch, i.e. `week * 604800 + SOW`), anchoring `toa` to
+/// almanac week `wna` (ICD 5.2.4.15/5.2.4.16).
+pub fn almanac_position_w(
+  alm : Almanac,
+  wna : Int,
+  t_abs : Double,
+) -> (Double, Double, Double, Double) {
+  let (wk, _) = bdt_split(t_abs)
+  let w_full = resolve_wna(wna, wk)
+  let toa = alm.toa_raw.to_double() * 4096.0
+  let toa_abs = w_full.to_double() * secs_per_week + toa
+  let dt = wrap_tk(t_abs - toa_abs)
+  almanac_position(alm, toa + dt)
+}

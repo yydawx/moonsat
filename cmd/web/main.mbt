@@ -2,34 +2,6 @@
 // DOP series and the D1 frame sample into web/data.js.
 
 ///|
-fn mk_eph(prn : Int, raan_deg : Double, m0_deg : Double) -> @bds.Ephemeris {
-  {
-    prn,
-    a: 27906.1e3,
-    ecc: 2.0e-4,
-    i0: @bds.deg(55.0),
-    omega0: @bds.deg(raan_deg),
-    omega: @bds.deg(30.0),
-    m0: @bds.deg(m0_deg),
-    delta_n: 0.0,
-    omega_dot: -2.6e-9,
-    i_dot: 1.0e-11,
-    cuc: 1.0e-6,
-    cus: 1.0e-6,
-    crc: 200.0,
-    crs: 200.0,
-    cic: 1.0e-6,
-    cis: 1.0e-6,
-    toe: 302400.0,
-    toes: 302400.0,
-    toc: 302400.0,
-    af0: 1.0e-5,
-    af1: 0.0,
-    af2: 0.0,
-  }
-}
-
-///|
 fn fmt(x : Double, decimals : Int) -> String {
   let mut scale = 1.0
   for _ in 0..<decimals {
@@ -133,14 +105,26 @@ fn bits_str(bv : @bds.BitVec, positions : Array[Int]) -> String {
 }
 
 ///|
+fn orbit_group(prn : Int, a : Double) -> Int {
+  let cls = @bds.orbit_class(prn, a)
+  if cls == "GEO" {
+    0
+  } else if cls == "IGSO" {
+    1
+  } else {
+    2
+  }
+}
+
+///|
 fn main {
+  let recs = match @bds.parse_rinex_nav(@bds.sample_rinex_text()) {
+    Ok(rs) => rs
+    Err(e) => fail("real RINEX parse failed: " + e.to_text())
+  }
   let ephs : Array[@bds.Ephemeris] = []
-  for p in 0..<3 {
-    for s in 0..<8 {
-      let raan = 120.0 * p.to_double()
-      let m0 = 45.0 * s.to_double() + 15.0 * p.to_double()
-      ephs.push(mk_eph(11 + p * 8 + s, raan, m0))
-    }
+  for r in recs {
+    ephs.push(r.eph)
   }
   let obs : @bds.Geodetic = {
     lat: @bds.deg(39.9042),
@@ -148,26 +132,28 @@ fn main {
     height: 50.0,
   }
   let step = 600.0
-  let t0 = 259200.0
+  let t0 = 432000.0
   let n = 145
 
   let sb = StringBuilder()
   sb.write_string("window.MOONSAT={")
   sb.write_string(
-    "\"meta\":{\"step\":600,\"n\":145,\"t0\":259200,\"lat\":39.9042,\"lon\":116.4074,\"h\":50},",
+    "\"meta\":{\"step\":600,\"n\":145,\"t0\":432000,\"lat\":39.9042,\"lon\":116.4074,\"h\":50,\"week\":1093,\"source\":\"IGS BRDC 2026-12-18\"},",
   )
 
-  // satellites: per-sat tracks and sky arcs on the shared time grid
+  // real BDS constellation: per-sat tracks, sky arcs and altitude (km)
   sb.write_string("\"sats\":[")
   for si, eph in ephs {
     if si > 0 {
       sb.write_string(",")
     }
-    let plane = si / 8
+    let group = orbit_group(eph.prn, eph.a)
+    let cls = @bds.orbit_class(eph.prn, eph.a)
     let track_lat = StringBuilder()
     let track_lon = StringBuilder()
     let sky_az = StringBuilder()
     let sky_el = StringBuilder()
+    let hkm = StringBuilder()
     for i in 0..<n {
       let t = t0 + step * i.to_double()
       let (x, y, z, _) = @bds.satellite_position(eph, t)
@@ -178,42 +164,17 @@ fn main {
         track_lon.write_string(",")
         sky_az.write_string(",")
         sky_el.write_string(",")
+        hkm.write_string(",")
       }
       track_lat.write_string(fmt(g.lat * 180.0 / @bds.dpi, 3))
       track_lon.write_string(fmt(g.lon * 180.0 / @bds.dpi, 3))
-      sky_az.write_string(fmt(la.az * 180.0 / @bds.dpi, 2))
-      sky_el.write_string(fmt(la.el * 180.0 / @bds.dpi, 2))
+      sky_az.write_string(fmt(la.az * 180.0 / @bds.dpi, 3))
+      sky_el.write_string(fmt(la.el * 180.0 / @bds.dpi, 3))
+      hkm.write_string(fmt(g.height / 1000.0, 1))
     }
     sb.write_string(
-      "[\{eph.prn},\{plane},[\{track_lat.to_string()}],[\{track_lon.to_string()}],[\{sky_az.to_string()}],[\{sky_el.to_string()}]]",
+      "[\{eph.prn},\{group},[\{track_lat.to_string()}],[\{track_lon.to_string()}],[\{sky_az.to_string()}],[\{sky_el.to_string()}],[\{hkm.to_string()}],\"\{cls}\"]",
     )
-  }
-  sb.write_string("],")
-
-  // DOP series on the same grid
-  sb.write_string("\"dop\":[")
-  for i in 0..<n {
-    if i > 0 {
-      sb.write_string(",")
-    }
-    let t = t0 + step * i.to_double()
-    let ecefs : Array[@bds.Ecef] = []
-    let mut nvis = 0
-    for eph in ephs {
-      let (x, y, z, _) = @bds.satellite_position(eph, t)
-      ecefs.push({ x, y, z })
-      let la = @bds.look_angle({ x, y, z }, obs)
-      if la.el >= @bds.deg(5.0) {
-        nvis = nvis + 1
-      }
-    }
-    match @bds.dop(ecefs, obs, @bds.deg(5.0)) {
-      Some(d) =>
-        sb.write_string(
-          "[\{fmt(t, 0)},\{nvis},\{fmt(d.gdop, 2)},\{fmt(d.hdop, 2)},\{fmt(d.vdop, 2)}]",
-        )
-      None => sb.write_string("[\{fmt(t, 0)},\{nvis},null,null,null]")
-    }
   }
   sb.write_string("],")
 

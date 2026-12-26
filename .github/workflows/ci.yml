@@ -66,6 +66,7 @@ jobs:
         run: |
           mkdir -p build
           git show HEAD:testdata/conformance_expected.csv > build/expected_head.csv
+          git show HEAD:testdata/rinex_oracle_expected.csv > build/rinex_expected_head.csv
 
       - name: Regenerate oracle fixtures and run tests
         run: ./scripts/conformance.sh

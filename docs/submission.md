@@ -1,86 +1,56 @@
 # 参赛与验收说明（2026 MoonBit 黑客松 · 十二月赛）
 
-官方流程：报名申报 → 资格审核 → 集中开发 → 项目验收 → 季度评选。
-本文件把官方口径对应到本仓库的现成材料，方便报名填写与验收复核。
+官方流程：报名申报 → 资格审核（已通过初审） → 集中开发 → 项目验收 → 季度评选。
+本文件把官方口径对应到本仓库现成材料，便于验收复核。
 
 - 赛事主页：<https://moonbitlang.github.io/Hackathon2026/>
-- 赛事章程：<https://bxup9uklfcb.feishu.cn/wiki/Dx4Bwd6D1i3GfHkajQCcF7SznEd>
-- 报名表单（飞书）：<https://bxup9uklfcb.feishu.cn/share/base/form/shrcnWUMlgpbwHaXgzV7HmNhNhg>
-- Token 领取（初审通过次日）：<https://seekmoon.moonbitlang.com/cloud>
-- 参赛后请加入赛事群并把昵称改为自己的 GitHub ID（影响奖金发放）。
+- GitHub 仓库：<https://github.com/yydawx/moonsat>
+- 在线演示（GitHub Pages，点开即看）：<https://yydawx.github.io/moonsat/>
+- mooncakes 包：<https://mooncakes.io/docs/yydawx/moonsat>（`yydawx/moonsat@0.10.0`）
 
-## 报名表单速填（项目相关字段）
-
-| 字段 | 建议填写 |
-|---|---|
-| 参赛方向 | 新项目申报-参与季度评选 |
-| 项目名称 | moonsat |
-| 项目的 GitHub 仓库链接 | https://github.com/yydawx/moonsat |
-| 备注（可选） | 见下方「备注文案」 |
-| GitHub ID | 必须是报名者本人 GitHub 账号（用于领取 MoonBit365 Token） |
-
-> 姓名 / 邮箱 / 电话 / 身份证 / 银行卡等个人字段请本人如实填写，
-> 不要写入仓库或发给他人。
-
-备注文案（可整段粘贴）：
-
-```text
-moonsat —— 用纯 MoonBit 实现的北斗 B1I 星历/电文/轨道工具链。
-包含：D1 导航电文解码（BCH(15,11,1) 交织纠错、子帧字段提取、编解码往返测试）、
-广播星历轨道与钟差计算（Kepler 迭代 + 摄动 + GEO 特殊旋转，与 RTKLIB 差分对拍
-100 例，最差位置误差 3.0e-7 m），以及几何/DOP/可见性、星下点轨迹 SVG 与静态交互
-网页 demo。物理层约定另经 SignalSim 独立实现交叉验证（BCH 2048/2048、交织
-2000/2000 一致）。已发布 mooncakes：yydawx/moonsat@0.9.0；仓库 Apache-2.0，
-GitHub Actions 双平台（ubuntu/macOS）全绿。
-```
-
-## 验收标准对照（官方六条）
+## 验收标准对照
 
 | 官方标准 | 本仓库对应材料 |
 |---|---|
-| MoonBit 为主 | `src/bds/` 全部为 MoonBit；C 代码仅存在于测试 oracle（`vendor/rtklib_ref`，BSD-2） |
-| 仓库公开 | https://github.com/yydawx/moonsat ，提交历史连续（约定式提交，含 `v0.0.1` / `v0.1.0` / `v0.2.0` 标签） |
-| 能够运行 | `moon test` 一键运行 62 个测试；`scripts/conformance.sh` 生成差分夹具；`scripts/serve_web.sh` 启动网页 demo |
-| 工作有效 | 十二月赛期间从零完成 M0–M3 全部实现（见提交历史与 tag） |
-| 开源合规 | Apache-2.0（根 LICENSE）；RTKLIB oracle 的 BSD-2 许可证与改动说明见 `vendor/rtklib_ref/` |
-| AI 可解释 | 目标/路径/验证方法由参赛者掌握，文档见 `docs/design.md`、`docs/conformance.md` |
-
-另：已发布 mooncakes 包 **yydawx/moonsat@0.9.0**
-（<https://mooncakes.io/docs/yydawx/moonsat>），可直接 `moon add yydawx/moonsat@0.9.0`。
+| MoonBit 为主 | 库 `src/bds/`、网页桥 `webapi/`、全部 `cmd/*` 均为纯 MoonBit，仅用标准库；C 代码只存在于测试 oracle `vendor/rtklib_ref`（BSD-2），Python 仅用于测试夹具生成与脚本胶水 |
+| 仓库公开 | https://github.com/yydawx/moonsat ，约定式提交、线性历史，tag `v0.0.1` 至 `v0.10.0` 完整，GitHub Actions 每次 push 跑双平台测试与差分复现 |
+| 能够运行 | `moon test` 一键运行 71 个测试（含 185 例真实北斗星历对拍、100 例合成差分）；在线 demo <https://yydawx.github.io/moonsat/> 直接可用 |
+| 工作有效 | 从星历轨道一路做到电文解码、RINEX 读取、定位求解与网页演示；结果经 RTKLIB、SignalSim、gnss-sdr 三路独立核对 |
+| 开源合规 | Apache-2.0（根 `LICENSE`）；RTKLIB BSD-2 许可证与改动说明在 `vendor/rtklib_ref/`；测试样本标注 IGS/BKG 来源 |
+| AI 可解释 | 设计、验证方法、边界与非目标均有独立文档：`docs/design.md`、`docs/conformance.md`、`docs/proposal.md`、本文件 |
 
 ## 复现步骤（验收复核用）
 
 ```bash
-# 0) 端到端：D1 电文 hex → 星历 → ECEF（内置样例或自带 hex）
-moon run cmd/decode
-moon run cmd/spp               # 伪距 → 接收机位置（SPP，含电离层/TGD 改正）
+# 0) 端到端 CLI
+moon run cmd/decode           # D1 电文 900-bit hex → 字段/星历/ECEF + 位精确重编码报告
+moon run cmd/rinex            # 真实 RINEX 北斗星历解析概览 + Klobuchar 延迟
+moon run cmd/rinex -- 6       # C06（IGSO）在多个历元的 ECEF、星下点经纬度和北京仰角
+moon run cmd/spp              # 合成伪距 → 接收机位置（对比忽略电离层的米级误差）
 
-# 1) 单元测试 + 差分一致性（需要 MoonBit CLI）
-moon test
+# 1) 测试与差分一致性
+moon test                     # 71 个测试，含 185 例真实星历对拍
+./scripts/conformance.sh      # 离线用 C oracle 重生成全部差分夹具并测试（需 cc）
 
-# 2) 重新生成 RTKLIB 差分夹具并验证（需要 cc；夹具入库且 CI 校验可复现）
-./scripts/conformance.sh
-
-# 3) 生成演示产物（SVG 轨迹/天顶图）
-./scripts/gen_demo.sh
-
-# 4) 网页 demo（零依赖静态页；含浏览器内 MoonBit 实时解码）
-./scripts/serve_web.sh          # http://127.0.0.1:8765
-./scripts/build_web_bridge.sh   # 重新构建 web/moonsat.js（MoonBit → ESM）
-./scripts/bench.sh              # release 基准（轨道/解码吞吐）
+# 2) 演示产物与网页
+./scripts/gen_demo.sh         # 生成真实 37 星轨迹/天顶图 SVG 与 DOP 表
+./scripts/serve_web.sh        # 本地 http://127.0.0.1:8765
+./scripts/build_web_bridge.sh # 重建 web/moonsat.js（MoonBit → ESM）并跑 Node 冒烟
+./scripts/bench.sh            # release 吞吐基准
 ```
 
-现场演示动线见 `docs/demo-script.md`（约 5 分钟，页面 + 命令行）。
+现场演示动线见 `docs/demo-script.md`（约 5–6 分钟，网页 + 命令行）。
 
-## 演示说明（网页 demo）
+## 网页 demo 功能清单
 
-`web/` 为内置静态演示：24 星（3 面 × 8）星下点轨迹动画、北京观测点天顶图与
-GDOP 时间轴（截止角可调）、D1 电文位级浏览器（原始值 → 物理量、BCH 校验位
-可视化）。数据由 `cmd/web` 用本库预计算生成，页面无任何第三方依赖。
+1. **真实星下点地图**：37 颗真实北斗（IGS BRDC 2026-12-18 00:00 BDT，4 GEO / 5 IGSO / 28 MEO）24 h 轨迹；橙 = GEO、深蓝 = IGSO「8」字、浅蓝 = MEO；悬停显示 PRN、类型与高度；播放/暂停共享时钟。
+2. **天顶图 & GDOP**：北京观测点，截止仰角 0°/5°/10° 切换时可见星数、GDOP/HDOP/VDOP 与 GDOP 曲线同步重算。
+3. **实时 SPP 定位**：6 城市预设或手动经纬度，截止仰角与伪距噪声可调；由浏览器内的 MoonBit（`solve_spp`）正演伪距并解算，直观对比有/无电离层改正的定位误差条形图。
+4. **现场解码**：粘贴任意 900-bit D1 电文，浏览器内完成 BCH 纠错、11+11 解交织、字段提取与轨道计算，可一键把 24 h 轨迹叠加到地图上。
+5. **D1 帧浏览器与解交织可视化**：39 个字段位级布局、原始值→物理量、BCH 校验位，以及字 2 的发射位序 vs 数据顺序对照。
 
 ## 诚实边界
 
-- M3 的真实空口采样未在公开渠道找到（figshare/Zenodo 检索无果），物理层约定
-  通过 **SignalSim 独立实现对拍**（BCH 全 2048 码字、交织 2000 组随机码字一致）
-  验证；真实采样的 NH 二次编码/极性验证超出位流解码器范围。
-- BDS 广播星历精度等级为米级（与 RTKLIB 数值一致），不涉及精密星历/RTK。
+- **真实数据口径**：本项目已通过 RINEX 在真实北斗广播星历（IGS BRDC）上完成 185 例轨道/钟差对拍（最差位置差 1.25e-7 m）；但 RINEX 是解码后的参数而非空中比特。公开渠道未检索到可自由下载的真实 B1I 空口比特流，D1/D2 物理层编码约定通过 SignalSim 独立实现对拍与金标准帧回归保证；真实采样的 NH 二次编码/极性验证不在本期范围。
+- **D2 覆盖**：实现子帧 1 基本导航（GEO 星历），子帧 2–4（完好性/差分）与子帧 5（电离层格网/历书/时间偏移）未实现。
+- 精度等级为广播星历等级（米级定位），不涉及精密星历、PPP 或 RTK。

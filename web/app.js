@@ -7,7 +7,8 @@ const STEP = D.meta.step;
 const T0 = D.meta.t0;
 const OBS = { lat: D.meta.lat, lon: D.meta.lon };
 const PLANES = ["#f5a04b", "#4368d9", "#66a9ea"];
-const PLANE_NAMES = ["A", "B", "C"];
+const PLANE_NAMES = ["GEO", "IGSO", "MEO"];
+const PLANE_LABELS = ["GEO 定点", "IGSO 8 字", "MEO 中圆"];
 const SATS = D.sats.map((s) => ({
   prn: s[0],
   plane: s[1],
@@ -15,6 +16,8 @@ const SATS = D.sats.map((s) => ({
   lon: s[3],
   az: s[4],
   el: s[5],
+  h: s[6],
+  cls: s[7],
 }));
 
 let pos = 72; // fractional frame cursor for smooth playback
@@ -23,6 +26,8 @@ let playing = false;
 let mask = 5;
 let pinnedField = null;
 let liveTrack = null;
+let sppStation = null;
+let dopSeries = [];
 
 const $ = (id) => document.getElementById(id);
 const mapCanvas = $("map");
@@ -97,10 +102,30 @@ function drawMap() {
     ctx.fillText(name, X(lon) + 5, Y(lat) + 3);
   }
 
-  // faint full-day tracks
+  if (sppStation) {
+    const sx = X(sppStation.lon);
+    const sy = Y(sppStation.lat);
+    ctx.strokeStyle = "#3f5fd6";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - 10, sy);
+    ctx.lineTo(sx + 10, sy);
+    ctx.moveTo(sx, sy - 10);
+    ctx.lineTo(sx, sy + 10);
+    ctx.stroke();
+    ctx.fillStyle = "#3f5fd6";
+    ctx.font = '11px "PingFang SC", sans-serif';
+    ctx.fillText("SPP 观测站", sx + 10, sy - 8);
+  }
+
+  // full-day tracks: highlight GEO and IGSO curves so the 8-shaped loops stand out
   for (const s of SATS) {
-    ctx.strokeStyle = PLANES[s.plane] + "2e";
-    ctx.lineWidth = 1;
+    const alpha = s.plane === 0 ? "70" : s.plane === 1 ? "55" : "20";
+    ctx.strokeStyle = PLANES[s.plane] + alpha;
+    ctx.lineWidth = s.plane === 2 ? 1.0 : 1.5;
     strokeTrack(ctx, s, 0, N - 1, X, Y);
   }
 
@@ -212,9 +237,9 @@ mapCanvas.addEventListener("mousemove", (ev) => {
     mapTip.classList.add("on");
     mapTip.style.left = mx + "px";
     mapTip.style.top = my + "px";
-    mapTip.innerHTML = `PRN ${best.prn} · 面 ${PLANE_NAMES[best.plane]}<br>${best.lat[idx].toFixed(
+    mapTip.innerHTML = `C${String(best.prn).padStart(2, "0")} · ${best.cls}（${PLANE_LABELS[best.plane]}）<br>${best.lat[idx].toFixed(
       2
-    )}°, ${best.lon[idx].toFixed(2)}° · 高度 ≈ 21528 km`;
+    )}°, ${best.lon[idx].toFixed(2)}° · 高度 ${best.h[idx].toFixed(1)} km`;
   } else {
     mapTip.classList.remove("on");
   }
@@ -326,8 +351,82 @@ function drawSky() {
 
 /* ---------------- metrics + sparkline ---------------- */
 
+function inv4Js(m) {
+  const a = new Array(32);
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      a[i * 8 + j] = m[i * 4 + j];
+      a[i * 8 + 4 + j] = i === j ? 1 : 0;
+    }
+  }
+  for (let col = 0; col < 4; col++) {
+    let piv = col;
+    let best = Math.abs(a[col * 8 + col]);
+    for (let r = col + 1; r < 4; r++) {
+      const v = Math.abs(a[r * 8 + col]);
+      if (v > best) { best = v; piv = r; }
+    }
+    if (best < 1e-12) return null;
+    if (piv !== col) {
+      for (let j = 0; j < 8; j++) {
+        const t = a[col * 8 + j];
+        a[col * 8 + j] = a[piv * 8 + j];
+        a[piv * 8 + j] = t;
+      }
+    }
+    const d = a[col * 8 + col];
+    for (let j = 0; j < 8; j++) a[col * 8 + j] /= d;
+    for (let r = 0; r < 4; r++) {
+      if (r !== col && a[r * 8 + col] !== 0) {
+        const f = a[r * 8 + col];
+        for (let j = 0; j < 8; j++) a[r * 8 + j] -= f * a[col * 8 + j];
+      }
+    }
+  }
+  const out = new Array(16);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) out[i * 4 + j] = a[i * 8 + 4 + j];
+  return out;
+}
+
+// Same normal matrix G^T G and mask rule as MoonBit dop() (ICD H rows in local ENU).
+function computeDopFrame(i, maskDeg) {
+  const rows = [];
+  for (const s of SATS) {
+    if (s.el[i] < maskDeg) continue;
+    const el = (s.el[i] * Math.PI) / 180;
+    const az = (s.az[i] * Math.PI) / 180;
+    const ue = Math.cos(el) * Math.sin(az);
+    const un = Math.cos(el) * Math.cos(az);
+    const uu = Math.sin(el);
+    rows.push(-ue, -un, -uu, 1);
+  }
+  const nvis = rows.length / 4;
+  const t = T0 + i * STEP;
+  if (nvis < 4) return [t, nvis, null, null, null];
+  const g = new Array(16).fill(0);
+  for (let k = 0; k < nvis; k++) {
+    for (let a = 0; a < 4; a++) {
+      for (let b = 0; b < 4; b++) g[a * 4 + b] += rows[k * 4 + a] * rows[k * 4 + b];
+    }
+  }
+  const q = inv4Js(g);
+  if (!q) return [t, nvis, null, null, null];
+  return [
+    t,
+    nvis,
+    Math.sqrt(q[0] + q[5] + q[10] + q[15]),
+    Math.sqrt(q[0] + q[5]),
+    Math.sqrt(q[10]),
+  ];
+}
+
+function recomputeDop() {
+  dopSeries = [];
+  for (let i = 0; i < N; i++) dopSeries.push(computeDopFrame(i, mask));
+}
+
 function currentDop() {
-  return D.dop[idx];
+  return dopSeries[idx];
 }
 
 function updateMetrics() {
@@ -362,7 +461,7 @@ function updateMetrics() {
 function drawSpark() {
   const { ctx, w, h } = setupCanvas(sparkCanvas);
   ctx.clearRect(0, 0, w, h);
-  const vals = D.dop.map((d) => d[2]);
+  const vals = dopSeries.map((d) => d[2]);
   let maxV = 6;
   for (const v of vals) if (v != null && v > maxV) maxV = v;
   const X = (i) => (i / (N - 1)) * (w - 8) + 4;
@@ -591,6 +690,7 @@ $("slider").addEventListener("input", (ev) => {
 
 $("mask").addEventListener("change", (ev) => {
   mask = Number(ev.target.value);
+  recomputeDop();
   render();
 });
 
@@ -602,16 +702,26 @@ window.setLiveTrack = (track) => {
   drawMap();
 };
 
+window.setSppStation = (lat, lon) => {
+  sppStation = { lat, lon };
+  drawMap();
+};
+
+window.getSimSow = () => T0 + idx * STEP;
+
 /* legend */
 (function buildLegend() {
   const el = $("planeLegend");
+  const counts = [0, 0, 0];
+  for (const s of SATS) counts[s.plane]++;
   PLANES.forEach((c, i) => {
     const span = document.createElement("span");
-    span.innerHTML = `<i style="background:${c}"></i>轨道面 ${PLANE_NAMES[i]}`;
+    span.innerHTML = `<i style="background:${c}"></i>${PLANE_NAMES[i]} ${counts[i]} 颗`;
     el.appendChild(span);
   });
 })();
 
 buildFrameExplorer();
 buildInterleave();
+recomputeDop();
 render();

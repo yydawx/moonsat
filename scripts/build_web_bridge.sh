@@ -17,8 +17,10 @@ mkdir -p build
     _build/js/release/build/src/bds/bds.core \
     "$B/builtin/builtin.core" "$B/math/math.core" "$B/double/double.core" \
     "$B/float/float.core" "$B/bigint/bigint.core" "$B/random/random.core" \
+    "$B/string/string.core" "$B/strconv/strconv.core" "$B/internal/strconv/strconv.core" \
+    "$B/abort/abort.core" "$B/error/error.core" "$B/result/result.core" \
     -main yydawx/moonsat/webapi -target js -js-format esm \
-    -exported_functions decode_json:decodeJson,track_json:trackJson \
+    -exported_functions decode_json:decodeJson,track_json:trackJson,spp_json:sppJson \
     -o web/moonsat.js
 
 node - "$(pwd)/web/moonsat.js" <<'JS'
@@ -30,5 +32,9 @@ const r = JSON.parse(m.decodeJson(json.d1.hex));
 if (!r.ok) throw new Error('decode failed: ' + r.error);
 const t = JSON.parse(m.trackJson(json.d1.hex));
 if (!t.ok) throw new Error('track failed: ' + t.error);
-console.log(`web/moonsat.js OK: a=${r.a} m, x=${r.x}, track=${t.track.length} pts`);
+const s = JSON.parse(m.sppJson(39.9042, 116.4074, 432000, 10, 0));
+if (!s.ok || !s.iono || s.iono.err3d > 0.05) throw new Error('spp failed: ' + JSON.stringify(s));
+if (!s.noIono || s.noIono.err3d < 1.0) throw new Error('noIono baseline implausible: ' + JSON.stringify(s.noIono));
+if (s.iono.errH > 0.05 || s.iono.errV > 0.05) throw new Error('spp ENU components inconsistent with err3d: ' + JSON.stringify(s.iono));
+console.log(`web/moonsat.js OK: a=${r.a} m, x=${r.x}, track=${t.track.length} pts, spp err=${s.iono.err3d} m vs no-iono ${s.noIono.err3d} m`);
 JS

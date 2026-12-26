@@ -1,6 +1,6 @@
 name = "yydawx/moonsat"
 
-version = "0.9.0"
+version = "0.10.0"
 
 readme = "README.md"
 
@@ -12,4 +12,4 @@ keywords = [ "beidou", "bds", "ephemeris", "gnss", "orbit", "satellite" ]
 
 preferred_target = "native"
 
-description = "BDS (BeiDou) broadcast ephemeris decoding and orbit computation in pure MoonBit"
+description = "BDS B1I D1/D2 navigation decoding, RINEX NAV reader, broadcast ephemeris orbit/clock and SPP positioning in pure MoonBit"

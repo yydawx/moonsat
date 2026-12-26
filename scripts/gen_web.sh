@@ -14,6 +14,6 @@ python3 - <<'PY'
 import json
 s = open('web/data.js', encoding='utf-8').read()
 d = json.loads(s[len('window.MOONSAT='):].rstrip().rstrip(';'))
-print(f"web/data.js OK: {len(d['sats'])} sats, {len(d['dop'])} dop frames, "
+print(f"web/data.js OK: {len(d['sats'])} real sats, {d['meta']['n']} frames, "
       f"{len(d['d1']['fields'])} fields, {len(s)//1024} KB")
 PY

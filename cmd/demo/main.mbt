@@ -1,36 +1,8 @@
 // Demo CLI for moonsat: renders a ground-track SVG, a sky-plot SVG and a
-// visibility/DOP table for a synthetic BDS MEO constellation.
+// visibility/DOP table for real BDS ephemerides (IGS BRDC sample).
 //
 // Output is a single stream with "===== FILE: <path> =====" section
 // markers; scripts/split_demo.py writes the files and prints the stats.
-
-///|
-fn mk_eph(prn : Int, raan_deg : Double, m0_deg : Double) -> @bds.Ephemeris {
-  {
-    prn,
-    a: 27906.1e3,
-    ecc: 2.0e-4,
-    i0: @bds.deg(55.0),
-    omega0: @bds.deg(raan_deg),
-    omega: @bds.deg(30.0),
-    m0: @bds.deg(m0_deg),
-    delta_n: 0.0,
-    omega_dot: -2.6e-9,
-    i_dot: 1.0e-11,
-    cuc: 1.0e-6,
-    cus: 1.0e-6,
-    crc: 200.0,
-    crs: 200.0,
-    cic: 1.0e-6,
-    cis: 1.0e-6,
-    toe: 302400.0,
-    toes: 302400.0,
-    toc: 302400.0,
-    af0: 1.0e-5,
-    af1: 0.0,
-    af2: 0.0,
-  }
-}
 
 ///|
 fn f2(x : Double) -> String {
@@ -47,22 +19,31 @@ fn f3(x : Double) -> String {
 }
 
 ///|
-let colors : Array[String] = ["#e6194b", "#3cb44b", "#4363d8"]
+let colors : Array[String] = ["#e8892e", "#3b62d6", "#5696e6"]
 
 ///|
-let planes : Array[String] = ["A", "B", "C"]
+let planes : Array[String] = ["GEO", "IGSO", "MEO"]
 
 ///|
-fn constellation() -> Array[@bds.Ephemeris] {
-  // BDS-3-like MEO shell: 3 planes x 8 slots = 24 satellites, which puts
-  // roughly 8-12 satellites above the horizon at mid latitudes.
+fn group_of(eph : @bds.Ephemeris) -> Int {
+  if @bds.is_geo_prn(eph.prn) {
+    0
+  } else if eph.a > 3.5e7 {
+    1
+  } else {
+    2
+  }
+}
+
+///|
+fn constellation() -> Array[@bds.Ephemeris] raise {
+  let recs = match @bds.parse_rinex_nav(@bds.sample_rinex_text()) {
+    Ok(rs) => rs
+    Err(e) => fail("RINEX parse failed: " + e.to_text())
+  }
   let ephs : Array[@bds.Ephemeris] = []
-  for p in 0..<3 {
-    for s in 0..<8 {
-      let raan = 120.0 * p.to_double()
-      let m0 = 45.0 * s.to_double() + 15.0 * p.to_double()
-      ephs.push(mk_eph(11 + p * 8 + s, raan, m0))
-    }
+  for r in recs {
+    ephs.push(r.eph)
   }
   ephs
 }
@@ -94,9 +75,10 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
     lat = lat + 30
   }
   // Ground tracks over 24 hours.
-  let t0 = 302400.0 - 12.0 * 3600.0
-  let t1 = 302400.0 + 12.0 * 3600.0
-  for i, eph in ephs {
+  let t0 = 432000.0 - 12.0 * 3600.0
+  let t1 = 432000.0 + 12.0 * 3600.0
+  for eph in ephs {
+    let col = colors[group_of(eph)]
     let track = @bds.ground_track(eph, t0, t1, 600.0)
     let sb2 = StringBuilder()
     let mut prev_lon = 0.0
@@ -106,7 +88,7 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
       let lat_deg = g.lat * 180.0 / @bds.dpi
       // Split the polyline on the dateline wrap.
       if !first && (lon_deg - prev_lon).abs() > 180.0 {
-        sb2.write_string("\" fill=\"none\" stroke=\"\{colors[i / 8]}\" stroke-width=\"1.6\"/>\n")
+        sb2.write_string("\" fill=\"none\" stroke=\"\{col}\" stroke-width=\"1.6\"/>\n")
         first = true
       }
       if first {
@@ -120,7 +102,7 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
       sb2.write_string("\{f2(x)},\{f2(y)}")
       prev_lon = lon_deg
     }
-    sb2.write_string("\" fill=\"none\" stroke=\"\{colors[i / 8]}\" stroke-width=\"1.6\"/>\n")
+    sb2.write_string("\" fill=\"none\" stroke=\"\{col}\" stroke-width=\"1.6\"/>\n")
     sb.write_string(sb2.to_string())
   }
   // Legend: one entry per orbital plane.
@@ -130,10 +112,10 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
       "<rect x=\"600\" y=\"\{f2(y - 9.0)}\" width=\"10\" height=\"10\" fill=\"\{colors[p]}\"/>\n",
     )
     sb.write_string(
-      "<text x=\"616\" y=\"\{f2(y)}\" fill=\"#dde3f0\" font-family=\"monospace\" font-size=\"11\">Plane \{planes[p]}</text>\n",
+      "<text x=\"616\" y=\"\{f2(y)}\" fill=\"#dde3f0\" font-family=\"monospace\" font-size=\"11\">\{planes[p]}</text>\n",
     )
   }
-  sb.write_string("<text x=\"12\" y=\"352\" fill=\"#8892a6\" font-family=\"monospace\" font-size=\"11\">moonsat - BDS MEO ground tracks, 24 h (CGCS2000)</text>\n")
+  sb.write_string("<text x=\"12\" y=\"352\" fill=\"#8892a6\" font-family=\"monospace\" font-size=\"11\">moonsat - real BDS ground tracks (IGS BRDC, GEO/IGSO/MEO), 24 h (CGCS2000)</text>\n")
   sb.write_string("</svg>\n")
   sb.to_string()
 }
@@ -168,9 +150,10 @@ fn skyplot_svg(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
     )
   }
   // 8-hour arcs, one polyline per satellite (visible part only).
-  let t0 = 302400.0 - 4.0 * 3600.0
-  let t1 = 302400.0 + 4.0 * 3600.0
-  for i, eph in ephs {
+  let t0 = 432000.0 - 4.0 * 3600.0
+  let t1 = 432000.0 + 4.0 * 3600.0
+  for eph in ephs {
+    let col = colors[group_of(eph)]
     let sb2 = StringBuilder()
     let mut open = false
     let mut last_x = 0.0
@@ -193,17 +176,17 @@ fn skyplot_svg(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
         last_x = px
         last_y = py
       } else if open {
-        sb2.write_string("\" fill=\"none\" stroke=\"\{colors[i / 8]}\" stroke-width=\"1.4\"/>\n")
+        sb2.write_string("\" fill=\"none\" stroke=\"\{col}\" stroke-width=\"1.4\"/>\n")
         open = false
       }
       t = t + 300.0
     }
     if open {
-      sb2.write_string("\" fill=\"none\" stroke=\"\{colors[i / 8]}\" stroke-width=\"1.4\"/>\n")
+      sb2.write_string("\" fill=\"none\" stroke=\"\{col}\" stroke-width=\"1.4\"/>\n")
     }
     sb.write_string(sb2.to_string())
     sb.write_string(
-      "<text x=\"\{f2(last_x + 4.0)}\" y=\"\{f2(last_y - 4.0)}\" fill=\"\{colors[i / 8]}\" font-family=\"monospace\" font-size=\"10\">P\{eph.prn}</text>\n",
+      "<text x=\"\{f2(last_x + 4.0)}\" y=\"\{f2(last_y - 4.0)}\" fill=\"\{col}\" font-family=\"monospace\" font-size=\"10\">P\{eph.prn}</text>\n",
     )
   }
   let lat_deg = obs.lat * 180.0 / @bds.dpi
@@ -219,9 +202,9 @@ fn skyplot_svg(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
 fn visibility_csv(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
   let sb = StringBuilder()
   sb.write_string("# t_sow,visible,gdop,pdop,hdop,vdop,tdop\n")
-  let t0 = 302400.0 - 4.0 * 3600.0
+  let t0 = 432000.0 - 4.0 * 3600.0
   let mut t = t0
-  while t <= 302400.0 + 4.0 * 3600.0 {
+  while t <= 432000.0 + 4.0 * 3600.0 {
     let vis = @bds.visible_sats(ephs, t, obs, @bds.deg(5.0))
     let ecefs : Array[@bds.Ecef] = []
     for eph in ephs {
@@ -248,10 +231,10 @@ fn stats(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
   sb.write_string(
     "observer: \{f3(lat_deg)} deg, \{f3(lon_deg)} deg, \{f2(obs.height)} m (CGCS2000)\n",
   )
-  sb.write_string("satellites: \{ephs.length()} MEO (synthetic demo constellation)\n")
-  let t = 302400.0
+  sb.write_string("satellites: \{ephs.length()} real BDS (IGS BRDC 2026-12-18, GEO/IGSO/MEO)\n")
+  let t = 432000.0
   let vis = @bds.visible_sats(ephs, t, obs, @bds.deg(5.0))
-  sb.write_string("visible at t=302400 s: \{vis.length()} / \{ephs.length()}\n")
+  sb.write_string("visible at t=432000 s: \{vis.length()} / \{ephs.length()}\n")
   let ecefs : Array[@bds.Ecef] = []
   for eph in ephs {
     let (x, y, z, _) = @bds.satellite_position(eph, t)
