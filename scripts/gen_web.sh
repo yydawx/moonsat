@@ -9,11 +9,18 @@ else
   MOON="${MOON:-$HOME/.moon/bin/moon}"
 fi
 
-"$MOON" run cmd/web > web/data.js
-python3 - <<'PY'
+tmp="web/data.js.tmp.$$"
+trap 'rm -f "$tmp"' EXIT
+"$MOON" run cmd/web > "$tmp"
+python3 - "$tmp" <<'PY'
 import json
-s = open('web/data.js', encoding='utf-8').read()
-d = json.loads(s[len('window.MOONSAT='):].rstrip().rstrip(';'))
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    s = f.read()
+d = json.loads(s[len("window.MOONSAT="):].strip().rstrip(";"))
 print(f"web/data.js OK: {len(d['sats'])} real sats, {d['meta']['n']} frames, "
       f"{len(d['d1']['fields'])} fields, {len(s)//1024} KB")
 PY
+mv "$tmp" web/data.js
+trap - EXIT
