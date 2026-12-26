@@ -7,3 +7,4 @@ build/
 *.dylib
 .DS_Store
 pkg.generated.mbti
+__pycache__/
