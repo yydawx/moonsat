@@ -1,5 +1,169 @@
 # Changelog
 
+## 0.10.3
+
+Correctness, physical-model, input-validation and verification-gate hardening
+release (public `src/bds` function signatures and enum variants unchanged).
+
+- **Critical fix — D1/D2 ephemeris scale constant**: `to_ephemeris()` used a
+  mistyped `pi * 2^-43` literal (`3.570378106954721e-13` vs correct
+  `3.571577341960839e-13`, relative error `-3.36e-4`) for `delta_n`, `omega_dot`
+  and `i_dot`. Now computed as `dpi / 8796093022208.0`. On real IGS BDS
+  ephemerides through the D1 chain this removes mean position biases of
+  0.053 / 0.106 / 0.209 m at |tk| = 1800 / 3600 / 7200 s. All 20 `to_ephemeris`
+  scale factors now have non-roundtrip exact assertions.
+- **SPP physical transmit-time model**: `solve_spp` previously evaluated
+  satellite states once at `t - PR/c` outside Gauss-Newton and froze them, and
+  tests/web demo synthesised flight time from `tau = PR/c` (hiding the model
+  error). Now transmit time is refined each iteration as `t - PR/c + b_rx - b_sv`
+  with satellite position and clock recomputed there; test/web/CLI forward
+  models iterate geometric flight time with `R_z(-omge*tau)` frame rotation.
+  Independent physical forward tests with `b_rx` up to 100 ms (which gave 55.5 m
+  position error before) now converge within 0.02 m; web Node smoke corrected
+  error is ~0.0002 m vs ~3.45 m without ionosphere. `solve_spp` also deduplicates
+  `prn` (first kept), skips non-finite observations/orbit sentinels and returns
+  `None` for non-finite times/masks or non-finite results (`t` is true BDT
+  reception time in the same base as `toe`; outlier `rms` acceptance remains
+  with caller).
+- **Time normalisation**: `wrap_tk` now normalises modulo one week into
+  `(-half_week, half_week]` for arbitrary offsets (previously subtracted a week
+  only once, breaking `|tk| > 1.5` weeks and `almanac_position_w` multi-week
+  `toa` differences by millions of metres). `satellite_state`/`satellite_position`
+  with SOW `toe` now also accept absolute-BDT `t` consistently. `almanac_position`
+  doc clarifies modulo-week normalisation.
+- **D1 decoders, field specs and stream/assembler handling**:
+  - `decode_sf1`/`decode_sf2`/`decode_sf3`/`decode_header` keep taking normalized
+    subframes (now explicitly documented) and gain raw-frame wrappers
+    `decode_sf1_raw`/`decode_sf2_raw`/`decode_sf3_raw`/`decode_header_raw` that
+    normalize internally like `decode_d1`/`decode_utc_params`.
+  - `d1_field_specs()` returns `.copy()` segment arrays (mutating returned
+    `segs` previously corrupted global `p_*` tables used by encoders/decoders)
+    and documents ICD data-order positions (header comments fixed from the
+    misleading "transmitted positions" wording).
+  - `split_subframes` accepts an 11-bit preamble candidate only if its 300-bit
+    window also normalizes to a valid header with `0 <= SOW < 604800`, stepping
+    one bit otherwise so a false preamble in noise cannot skip a real frame.
+  - `D1Assembler::push` ignores SOW values `>= 604800` or not 6 s aligned, and on
+    three-slot SOW mismatch keeps the largest SOW-compatible pair instead of
+    dropping fresh SF1+SF2 and cascading into neighbouring groups.
+- **Encoders, UTC and geometric/visibility guards**:
+  - `encode_almanac` (sat_id outside 1..63), `encode_almanac_health` (page not in
+    {7,8,24}) and `encode_utc_params` (`dn` outside 0..6) return a zero-length
+    `BitVec` instead of truncating silently into a different valid-looking page;
+    `encode_almanac_health` documents positional slot writes.
+  - `utc_from_bdt` compares insertion-window bounds against continuous time
+    relative to week `WN_LSF`, fixing the `DN=6` cross-Saturday-midnight window
+    tail (next-week `sow` seconds right before the leap second now match ICD
+    case 2 instead of jumping 1 s early to case 3).
+  - `is_geo_prn` requires `prn >= 1` (0 and negative PRNs were classified GEO);
+    `eph2pos_ex` guards non-finite `a`/`ecc`; `look_angle` clamps rounded `2*pi`
+    azimuth back to `[0, 2*pi)`; `subpoint` returns zeros for failed zero-orbit
+    sentinel; `ground_track` returns `[]` for non-positive/NaN/Inf step or bad
+    bounds and breaks on non-advancing float step (no infinite loop/OOM).
+  - `dop_weighted` normalises weights to mean 1 over used satellites (so it is a
+    dimensionless weighted DOP invariant to uniform weight scale: uniform
+    `1/URA^2` or `1e-14` weights now match `dop` instead of scaling by URA or
+    failing `inv4`); skips non-positive/non-finite weights, zero-orbit sentinel
+    and below-mask positions with fail-closed `>=` conditions (NaN can no longer
+    pass `< mask` filters). `inv4` pivot tolerance is relative to `max_diag` and
+    fails closed on NaN/Inf pivots.
+- **RINEX validation and ionosphere pairing**:
+  - `parse_rinex_nav` rejects `NaN`/`Infinity` (including lowercase) numeric
+    fields, PRNs outside 1..63, invalid calendar dates (month/day/leap-year,
+    hour/min/sec), `sqrt_a <= 2500` (including NaN) and eccentricity outside
+    `[0, 1)`; continuation lines must have 4 blank leading columns (`4X`, so
+    QZSS/NavIC headers cannot be swallowed). `RinexNav.iodc` documented as BDS
+    AODC and `healthy` as `SatH1 == 0`.
+  - `parse_rinex_iono` supports lowercase `d` exponents and non-finite filtering,
+    and falls back to an untagged alpha + untagged beta pair only when tags are
+    absent: explicitly mismatched non-empty tags now return `None` instead of
+    mixing sets. Docs/comments now call the trailing field what RINEX 3.04
+    Table A5 specifies: Time Mark + SV ID (not signal/PRN).
+- **Web bridge (`webapi`) and frontend**:
+  - New exported `decodeJsonPrn(hex, prn)` / `trackJsonPrn(hex, prn)` (legacy
+    `decodeJson`/`trackJson` kept at default PRN 11); outputs include `prn` and
+    `orbitClass`. Web decode card adds PRN input so GEO D1 frames no longer use
+    non-GEO orbit rotation (previously ~2.36e6 m error for GEO C01), and CLI
+    `cmd/decode` accepts optional PRN and labels it as assumed (not in D1).
+  - `set_rinex_text` deduplicates by PRN keeping the latest clock epoch and
+    returns unique PRN count, preventing duplicate map/DOP entries and SPP
+    pseudorange-vs-ephemeris mismatch on multi-epoch RINEX.
+  - `f()` formats non-finite numbers as JSON `null` (never `0`); `spp_json`
+    rejects NaN/Inf out-of-range inputs, uses physical forward pseudoranges, and
+    returns `ok:false` if either SPP branch fails (never `ok:true` with two
+    nulls); `scene_json`/`frame_series_json` validate inputs, skip failed
+    zero-orbit satellites and clamp `trail_n` to 2..120.
+  - `frame_series_json` `meta` adds absolute `toeMinAbs`/`toeMaxAbs`/`tocMaxAbs`
+    anchored per record week so cross-week toe labels are not shifted by 7 days.
+  - `app.js` fixes 300x/900x auto-play jumping back 24 h every few minutes
+    instead of advancing across midnight (verified in headless Edge from
+    23:50 into next-day 00:13 monotonically); slider max 143; pause no longer
+    triggers background 1 Hz SPP recomputation.
+  - Fallback when `brdc_latest.rnx` fails or is rejected now explicitly labels
+    the embedded 2026-12-18 sample as non-realtime fallback instead of still
+    claiming a BKG nrt fetch time; footer source text updates dynamically;
+    `mapTimeNote`/`dataTimeBox` docs aligned; live.js guards empty number inputs
+    and null `mainSol`. Decode result displays PRN and orbit model class.
+  - Frame explorer (`cmd/web` + `web/data.js`) now computes field `raw` values on
+    normalized subframes with correct unsigned vs signed extraction (previously
+    read normalized `segs` on raw interleaved frames with `get_signed` for all
+    fields — e.g. Pre showed -238 instead of 1810 and WN 94 instead of 900) and
+    labels positions accurately as data-order (not transmit positions).
+- **CLIs, scripts and benchmarks**:
+  - `cmd/rinex` parses PRN with error handling (`@env.exit(1)` on bad arg or
+    missing PRN instead of panic exit 134 or silent exit 0) and prints zero-padded
+    `C06`; `cmd/decode` exits 1 on bad hex/length/decode error, formats via
+    `Int64` (no 32-bit saturation of `week*604800+toe`), labels assumed PRN and
+    prints orbit class; `cmd/spp` uses physical forward pseudoranges and exits
+    non-zero if unsolved; `cmd/bench` increases D1/BCH loop counts to reduce
+    timer quantisation noise.
+  - `fetch_nrt_bds.py`: strict non-raising `is_valid_record` (finite floats,
+    calendar epoch, PRN 1..63, 4-space orbit continuation, plausible `sqrt_a`,
+    eccentricity, `toe`); `week_toe_abs` wraps `toe` around clock epoch modulo
+    half week (no 7-day cross-week age-filter error, and metadata toe labels use
+    the same absolute toe); alpha/beta header lines paired by identical
+    Time Mark + SV ID tag (never mixed, never writes half pair); `scan_hour`
+    deduplicates `_CN`/`_MN` by station preferring smaller BDS-only `_CN` instead
+    of downloading both (`cn | (mn - cn)` on full filenames was a no-op) and
+    filters traversal filenames; download size limits; consistent overwrite
+    threshold (`>= 25` fresh PRNs and `>= 3` GEO, matching early-exit target) so
+    degraded partial merges keep existing files under `--allow-stale`; atomic
+    writes via temp file + `os.replace`. `gen_web.sh` also writes atomically
+    after JSON validation; `serve_web.sh` binds `127.0.0.1`;
+    `prepare_rinex_sample.py` checks EOF record length and pairs iono by tag.
+- **Verification and CI gates**:
+  - Differential tests (`emit_fixture.py`, `rinex_conformance.py`) use NaN-safe
+    `!(value <= tol)` assertions (previously `dp > tol` silently passed NaN!),
+    assert `clock_drift` on both synthetic and RINEX suites with `1e-13` s/s
+    tolerance (was `1e-9` on synthetic vs max signal `4.74e-12`, and absent on
+    RINEX); RINEX generator passes clock-epoch SOW for oracle `toc`.
+  - `check_reproducible.py` rejects non-finite values and checks RINEX CSV in CI
+    (previously saved `rinex_expected_head.csv` but never compared it).
+  - New `scripts/check_fixtures_sync.py` byte-compares committed generated
+    `*_wbtest.mbt` against committed CSVs before `conformance.sh` overwrites
+    them; CI also checks `git diff --exit-code -- web/moonsat.js` after bridge
+    build, runs `moon test --target js` for `src/bds` and `webapi`, and runs the
+    new 11 offline Python unit tests (`scripts/test_fetch_nrt_bds.py`).
+  - Fixed fuzz-lite test that degenerated to a single `1010...` frame rejected
+    at preamble (LCG odd multiplier+increment with `& 1`): replaced with 63-bit
+    high-bit LCG tests that exercise inner field decoders (450/450 normalized
+    candidates) and verify 200/200 random single-bit codeword errors recover
+    the exact original `D1Message`.
+  - `pages.yml`: `cancel-in-progress: false` and split least-privilege `build`
+    (no OIDC token on fetch step) and `deploy` (`pages`/`id-token` write) jobs.
+  - Oracle attribution comments/README record shared `RTOL_KEPLER = 1E-12`,
+    deterministic zero-on-overflow guards and master vs `rtklib_2.4.3` GEO
+    branch difference. `.moonignore` excludes the four `demo/web_*.png` display
+    screenshots from mooncakes packages (zip ~1.8 MB -> ~0.5 MB; unpacked
+    package `moon check`/`moon test` verified).
+  - Docs/README updated: fixed non-compiling minimal example (`@bds.` prefixes
+    and `1.0e-*` literals) and `healthy_only=true` label call, closest-`toe`
+    selection wording, stale `design.md`/`conformance.md` notes and explicit
+    GitHub cron delay/skip caveat. Headless-Edge CDP E2E verified live/fallback
+    labels, GEO PRN decode, pause freeze, midnight rollover and zero uncaught
+    runtime errors.
+- 97 tests (plus 11 offline Python NRT fetcher unit tests).
+
 ## 0.10.2
 
 - `parse_rinex_iono`: pairs `BDSA`/`BDSB` header lines by matching signal/PRN

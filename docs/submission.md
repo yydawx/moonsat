@@ -6,15 +6,15 @@
 - 赛事主页：<https://moonbitlang.github.io/Hackathon2026/>
 - GitHub 仓库：<https://github.com/yydawx/moonsat>
 - 在线演示（GitHub Pages，点开即看）：<https://yydawx.github.io/moonsat/>
-- mooncakes 包：<https://mooncakes.io/docs/yydawx/moonsat>（`yydawx/moonsat@0.10.2`）
+- mooncakes 包：<https://mooncakes.io/docs/yydawx/moonsat>（`yydawx/moonsat@0.10.3`）
 
 ## 验收标准对照
 
 | 官方标准 | 本仓库对应材料 |
 |---|---|
 | MoonBit 为主 | 库 `src/bds/`、网页桥 `webapi/`、全部 `cmd/*` 均为纯 MoonBit，仅用标准库；C 代码只存在于测试 oracle `vendor/rtklib_ref`（BSD-2），Python 仅用于测试夹具生成与脚本胶水 |
-| 仓库公开 | https://github.com/yydawx/moonsat ，约定式提交、线性历史，tag `v0.0.1` 至 `v0.10.2` 完整，GitHub Actions 每次 push 跑双平台测试与差分复现 |
-| 能够运行 | `moon test` 一键运行 74 个测试（含 185 例真实北斗星历对拍、100 例合成差分）；在线 demo <https://yydawx.github.io/moonsat/> 直接可用 |
+| 仓库公开 | https://github.com/yydawx/moonsat ，约定式提交、线性历史，tag `v0.0.1` 至 `v0.10.3` 完整，GitHub Actions 每次 push 跑双平台测试、差分复现与生成物/JS 桥同步检查 |
+| 能够运行 | `moon test` 一键运行 97 个测试（含 185 例真实北斗星历对拍、100 例合成差分、单比特精确恢复与非零钟差物理 SPP），另有 11 个离线 Python 单测；在线 demo <https://yydawx.github.io/moonsat/> 直接可用 |
 | 工作有效 | 从星历轨道一路做到电文解码、RINEX 读取、定位求解与网页演示；结果经 RTKLIB、SignalSim、gnss-sdr 三路独立核对 |
 | 开源合规 | Apache-2.0（根 `LICENSE`）；RTKLIB BSD-2 许可证与改动说明在 `vendor/rtklib_ref/`；测试样本标注 IGS/BKG 来源 |
 | AI 可解释 | 设计、验证方法、边界与非目标均有独立文档：`docs/design.md`、`docs/conformance.md`、`docs/proposal.md`、本文件 |
@@ -29,7 +29,8 @@ moon run cmd/rinex -- 6       # C06（IGSO）在多个历元的 ECEF、星下点
 moon run cmd/spp              # 合成伪距 → 接收机位置（对比忽略电离层的米级误差）
 
 # 1) 测试与差分一致性
-moon test                     # 74 个测试，含 185 例真实星历对拍
+moon test                     # 97 个测试，含 185 例真实星历对拍
+python3 scripts/test_fetch_nrt_bds.py  # 11 个 NRT 抓取合并离线单测（无网络）
 ./scripts/conformance.sh      # 离线用 C oracle 重生成全部差分夹具并测试（需 cc）
 
 # 2) 演示产物与网页
@@ -43,11 +44,11 @@ moon test                     # 74 个测试，含 185 例真实星历对拍
 
 ## 网页 demo 功能清单
 
-1. **实时星下点地图**：打开即自动播放（默认从当前 BDT 时刻 300× 加速，可切 1× 实时跟随或回到此刻）；星历来自每小时定时刷新的 BKG IGS `nrt` 近实时合并（过滤 `|toe − now| ≤ 6 h` 陈旧星历）；轨道点、拖尾与 DOP 由浏览器里的 MoonBit 按显示时刻现算，并明确标注显示时刻与星历数据时间。
+1. **实时星下点地图**：打开即自动播放（默认从当前 BDT 时刻 300× 加速、跨午夜连续进入下一日，可切 1× 实时跟随或回到此刻）；星历来自按小时计划刷新的 BKG IGS `nrt` 近实时合并（过滤 `|toe − now| ≤ 6 h` 陈旧星历；GitHub cron 可能延迟/跳过，页面以实际抓取时间标注为准，拉取失败回退内嵌样本时明确标注「非实时回退」）；轨道点、拖尾与 DOP 由浏览器里的 MoonBit 按显示时刻现算。
 2. **天顶图 & GDOP**：北京观测点，截止仰角 0°/5°/10° 切换时可见星数、GDOP/HDOP/VDOP 与 GDOP 曲线同步重算。
-3. **实时 SPP 定位**：6 城市预设或手动经纬度，截止仰角与伪距噪声可调；由浏览器内的 MoonBit（`solve_spp`）正演伪距并解算，直观对比有/无电离层改正的定位误差条形图。
-4. **现场解码**：粘贴任意 900-bit D1 电文，浏览器内完成 BCH 纠错、11+11 解交织、字段提取与轨道计算，可一键把 24 h 轨迹叠加到地图上。
-5. **D1 帧浏览器与解交织可视化**：39 个字段位级布局、原始值→物理量、BCH 校验位，以及字 2 的发射位序 vs 数据顺序对照。
+3. **实时 SPP 定位**：6 城市预设或手动经纬度，截止仰角与伪距噪声可调；由浏览器内的 MoonBit（`solve_spp`）用物理飞行时延正演伪距并解算（迭代精化发射历元），对比有/无电离层改正的定位误差。
+4. **现场解码**：粘贴任意 900-bit D1 电文并指定轨道模型 PRN（GEO 填 1–5/59–63），浏览器内完成 BCH 单比特纠错、11+11 解交织、字段提取与对应模型轨道计算，可一键叠加 24 h 轨迹。
+5. **D1 帧浏览器与解交织可视化**：39 个字段的归一化数据序位级布局、正确原始值（无符号/有符号区分）→物理量，以及字 2 的发射位序 vs 数据顺序对照。
 
 ## 诚实边界
 

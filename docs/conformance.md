@@ -49,14 +49,22 @@ freshly regenerated oracle values (see tolerances below).
 
 | Quantity | Tolerance | Observed worst | Rationale |
 |---|---|---|---|
-| Position | 1e-3 m | 3.0e-7 m | mm floor; observed sub-µm from libm vs pure-MoonBit trig ulp differences |
+| Position | 1e-3 m | 3.05e-7 m | mm floor; observed sub-µm from libm vs pure-MoonBit trig ulp differences |
 | Velocity | 1e-3 m/s | 3.2e-4 m/s | forward difference (1 ms) amplifies sub-µm position noise ×1000 |
 | Clock bias | 1e-12 s | 0 s | same arithmetic path on both sides |
-| Clock drift | 1e-9 s/s | 0 s/s | same arithmetic path on both sides |
+| Clock drift | 1e-13 s/s | 0 s/s (synthetic), ≤1.36e-17 s/s (real BRDC) | tightened from old 1e-9 s/s (which was 211× the max 4.74e-12 signal) and also asserted on RINEX cases |
 
-The velocity tolerance is intentionally one order of magnitude above the
-worst observed value; it still constrains velocity to better than 1 mm/s on
-~3 km/s orbits (~3e-7 relative).
+The velocity tolerance (1 mm/s) is about 3.1× the worst observed discrepancy
+(0.32 mm/s); it still constrains velocity to better than 1 mm/s on ~3 km/s
+orbits (~3e-7 relative).
+
+Since v0.10.3 all differential checks are **NaN-safe**: generated MoonBit tests
+fail on `!(dp <= tol) || !(dv <= tol) || !(dc <= tol) || !(dd <= tol)` (previously
+`dp > tol` was false for NaN and could pass non-finite outputs), and
+`check_reproducible.py` rejects non-finite CSV values explicitly. CI checks both
+synthetic and RINEX expectation CSVs against committed baselines with
+`check_reproducible.py`, and runs `scripts/check_fixtures_sync.py` (pure CSV
+rendering, byte-exact) before `conformance.sh` overwrites generated tests.
 
 ## D1 physical-layer cross-check (M3, partial)
 
@@ -85,12 +93,26 @@ Remaining gap: a real over-the-air capture would also pin any residual
 ambiguity in symbol-level framing (NH-code secondary coding, bit polarity),
 which is out of scope for the bit-stream decoder exercised here.
 
-## GEO PRN numbering note
+## GEO PRN numbering and oracle parameter note
 
-RTKLIB applies the BDS GEO rotation only to `prn <= 5`. All conformance
-fixtures stay in PRN 1..20, so the comparison is unaffected. moonsat also
-rotates BDS-3 GEO (PRN 59..63) per the ICD; `satellite_state_ex` with
-`geo=false` reproduces the RTKLIB rule explicitly.
+Upstream RTKLIB master applies the BDS GEO rotation only to `prn <= 5`, whereas
+the upstream `rtklib_2.4.3` release branch already uses `prn <= 5 || prn >= 59`.
+`vendor/rtklib_ref/ref.c` mirrors the master `prn <= 5` rule and also sets
+`RTOL_KEPLER = 1E-12` shared with the MoonBit library (upstream master uses
+`1E-14`, `rtklib_2.4.3` uses `1E-13` — documented in
+`vendor/rtklib_ref/README.md`, so Kepler tolerance itself is shared rather than
+independently cross-checked). Synthetic fixtures stay in PRN 1..20 and the real
+sample has PRNs ≤ 42, so BDS-3 GEO PRN 59–63 rotation is covered by dedicated
+tests (PRN 60 classification/default-rotation ground-track test) plus explicit
+`satellite_state_ex(..., geo=false)` override tests rather than C-oracle diff.
+
+`to_ephemeris()` physical scale factors (including `π·2^-43` for `delta_n`,
+`omega_dot`, `i_dot`) are locked by non-roundtrip ICD LSB assertions; the C
+orbit conformance suites construct `Ephemeris` inputs directly and therefore
+do not replace that parameter-scaling coverage. The RINEX oracle generator
+passes clock-epoch SOW as oracle `toc` (BDS RINEX has one `toe`, mapped to both
+`toe` and `toes`); the pinned 37 sample records all have `toc == toe` at SOW
+432000, so a dedicated RINEX unit test locks `toc ≠ toe` parsing separately.
 
 ### gnss-sdr cross-checks
 
@@ -164,7 +186,8 @@ PRNs present: GEO C01–C04 (4), IGSO C06–C10 (5) and 28 MEO satellites.
    **MoonBit RINEX parser** (`parse_rinex_nav(sample_rinex_text())`),
    checks the 37-record count and uniqueness of PRNs, and compares
    `satellite_state(rec.eph, t)` against the oracle values within
-   position 1e-3 m, velocity 1e-3 m/s and clock 1e-11 s.
+   position 1e-3 m, velocity 1e-3 m/s, clock 1e-11 s and clock drift 1e-13 s/s
+   (all NaN-safe comparisons).
 
 Observed worst discrepancies on macOS (libm ulp differences between C and
 pure MoonBit trig):

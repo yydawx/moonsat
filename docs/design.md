@@ -58,16 +58,22 @@ emit_fixture.py ──► src/bds/conformance_generated_wbtest.mbt
 
 ## Numerical model
 
-- Time base: BDT seconds; query time `t` and `toe`/`toc` share the same base.
-  `tk = t - toe` (callers are expected to keep |tk| within half a week, as
-  RTKLIB does).
+- Time base: `toe`/`toes`/`toc` are BDT seconds of week (SOW); `wrap_tk`
+  normalises differences modulo one week into `(-302400, 302400]`, so query
+  time `t` may be SOW or absolute BDT seconds (`t - toe` differs by whole weeks
+  that vanish under modulo normalisation). `select_ephemeris` and
+  `select_rinex_by_prn` take absolute BDT `t_abs` explicitly.
 - Constants: `mu = 3.986004418e14`, `omega_e = 7.292115e-5`,
   `c = 299792458.0` (BDS ICD / RTKLIB `MU_CMP`, `OMGE_CMP`).
-- Kepler iteration: Newton, tolerance 1e-12, max 30 iterations.
-- GEO: PRN 1..5 use the ICD special rotation (tilt + earth-rotation term with
-  `toes`). Rule mirrors RTKLIB (`prn <= 5`).
-- Velocity/clock drift: forward difference with `tt = 1e-3 s`, identical to
-  RTKLIB `ephpos()`, so the oracle and we share the same definition.
+- Kepler iteration: Newton, tolerance 1e-12, max 30 iterations; non-positive or
+  non-finite `a` and non-convergence return the zero ECEF sentinel (callers
+  downstream guard against it).
+- GEO: PRN 1..5 and BDS-3 GEO PRN 59..63 use the ICD special rotation by default
+  (`satellite_state_ex(..., geo=false)` reproduces the upstream RTKLIB master
+  `prn <= 5` rule; upstream `rtklib_2.4.3` branch also includes 59..63).
+- Velocity/clock drift: forward difference with `tt = 1e-3 s`, matching the
+  oracle scheme (within 1 ms of the exact half-week branch cut, position wraps
+  and finite-difference velocity spikes; outside the ephemeris arc).
 
 ## M1: B1I D1 navigation message decoding (implemented)
 
@@ -89,8 +95,9 @@ Implemented modules:
 ```
 bits.mbt      MSB-first bit vector, ICD 1-based positions, signed/unsigned fields
 bch.mbt       BCH(15,11,1): polynomial encode/syndrome/single-bit correction
-d1.mbt        preamble sync, word de-interleaving, SF1/SF2/SF3 field extraction,
-              D1Message assembly, raw-stream subframe splitting
+d1.mbt        preamble sync (validated candidates), word de-interleaving into
+              normalized data-order layout, SF1/SF2/SF3 extraction on
+              normalized subframes (plus *_raw wrappers), raw split_subframes
 d1_encode.mbt inverse encoder (round-trip tests) and raw -> physical units
 ```
 
@@ -102,8 +109,8 @@ gnss-sdr D1 field tables. The parity convention is the polynomial remainder
 definition of the ICD divider; a real captured bit stream (M3) will pin any
 remaining physical-layer ambiguity.
 
-D2 (GEO navigation message) is out of scope for M1; the orbit model already
-handles GEO satellites (PRN 1..5) for positioning.
+D2 subframes 2–5 are out of scope (D2 subframe 1 was implemented later in v0.9;
+see M10 below). Orbit model handles GEO PRN 1..5 and 59..63 for positioning.
 
 ## M2: geometry, DOP and demo (implemented)
 
@@ -113,23 +120,27 @@ Implemented modules:
 geometry.mbt    CGCS2000 ellipsoid, ECEF <-> geodetic, local ENU, look angles
 visibility.mbt  DOP from a 4x4 normal-matrix inversion (Gauss-Jordan),
                 visibility filtering, sub-satellite points, ground tracks
-cmd/demo/       demo CLI: 24-sat MEO shell, ground tracks + sky plot + DOP table
+cmd/demo/       demo CLI: 37-sat real IGS BRDC constellation (since v0.10.0),
+                ground tracks + sky plot + DOP table
 scripts/gen_demo.sh + scripts/split_demo.py  artifact generation
 ```
 
-The constellation panels use a synthetic BDS-3-like MEO shell (3 planes x 8
-slots); the live-decode card runs the real D1 pipeline on any pasted frame.
+Since v0.10.0 the constellation panels use the 37-satellite real IGS BRDC
+constellation (refreshed from hourly NRT merges when loaded); the live-decode
+card runs the real D1 pipeline on any pasted frame with an explicit orbit-model
+PRN (GEO rotation applied when the chosen PRN is 1..5 or 59..63).
 
 ## Web demo (implemented)
 
 `webapi/` is compiled with the JS backend (`scripts/build_web_bridge.sh`)
 into `web/moonsat.js`, so the "live decode" card runs decoding, orbit and
-ground-track computation in the browser. `cmd/web` precomputes the rest of
-the page data (145 frames x 24
-satellites of ground tracks and sky arcs, a DOP series, and the D1 sample
-frame with field layouts) and emits `web/data.js`; `web/` is plain
+ground-track computation in the browser. `cmd/web` emits `web/data.js` with
+legacy 37-satellite reference arrays plus the D1 sample hex, word-2 interleave
+strings and 39 field layouts (raw values read on normalized subframes with
+unsigned/signed handled correctly); live map/sky/DOP and series are computed
+in-browser by MoonBit `scene_json` / `frame_series_json`. `web/` is plain
 HTML/CSS/JS with no dependencies. Regenerate with `scripts/gen_web.sh`,
-serve with `scripts/serve_web.sh`.
+serve with `scripts/serve_web.sh` (bound to 127.0.0.1).
 
 ## M9: UTC, extended almanac, health-aware selection (implemented)
 
@@ -171,13 +182,17 @@ text with the MoonBit parser and compares `satellite_state` on 185 cases.
 Health pages (SF5 p7/p8/p24) and `resolve_wna` / `almanac_position_w` close
 the WNa base-time ambiguity.
 
-The web demo uses these same 37 real satellites (grouped GEO/IGSO/MEO for
-colour), computes DOP for the selected elevation mask in JS from the
-MoonBit-precomputed look angles using the same `G^T G` model, and runs
-`solve_spp` in the browser via `webapi`'s `spp_json` (synthetic pseudoranges
-from real ephemerides + real Klobuchar coefficients, comparing corrected
-vs uncorrected solutions on identical observations). `web/` is published
-to GitHub Pages by `.github/workflows/pages.yml`.
+The web demo uses real IGS BDS ephemerides (37 in the pinned sample, refreshed
+hourly from NRT when scheduled runs execute — GitHub cron may delay or skip),
+computes positions, trails and elevation-masked DOP in MoonBit inside
+`scene_json` / `frame_series_json`, and runs `solve_spp` in the browser via
+`webapi`'s `spp_json` (physical flight-time forward pseudoranges from active
+ephemerides + active BDSA/BDSB Klobuchar model, comparing corrected vs
+uncorrected solutions on identical observations). SPP forward models and
+`solve_spp` both iterate geometric light time / clock-corrected transmit
+epochs rather than `tau = PR/c`. `web/` is published to GitHub Pages by
+`.github/workflows/pages.yml` (`build` + least-privilege `deploy` jobs,
+`cancel-in-progress: false`).
 
 ## M3: real data (partial)
 
