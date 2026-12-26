@@ -4,11 +4,11 @@
 
 [![CI](https://github.com/yydawx/moonsat/actions/workflows/ci.yml/badge.svg)](https://github.com/yydawx/moonsat/actions/workflows/ci.yml)
 [![Pages](https://github.com/yydawx/moonsat/actions/workflows/pages.yml/badge.svg)](https://yydawx.github.io/moonsat/)
-[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.10.3-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
+[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.11.0-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
 [![license](https://img.shields.io/badge/license-Apache--2.0-f5a04b)](LICENSE)
 
 - **在线 Demo（GitHub Pages，近实时星历 + 打开自动播放）**：<https://yydawx.github.io/moonsat/>
-- **mooncakes 包**：`yydawx/moonsat@0.10.3` · <https://mooncakes.io/docs/yydawx/moonsat>
+- **mooncakes 包**：`yydawx/moonsat@0.11.0` · <https://mooncakes.io/docs/yydawx/moonsat>
 - **零第三方依赖**：库代码全部纯 MoonBit，仅用标准库；C 只出现在测试 oracle（RTKLIB `eph2pos` 最小改造 fork，BSD-2）。
 
 ## 概览
@@ -48,13 +48,13 @@
 要求：MoonBit CLI（`moon`）。作为依赖使用：
 
 ```bash
-moon add yydawx/moonsat@0.10.3
+moon add yydawx/moonsat@0.11.0
 ```
 
 本地开发与本仓库 CLI：
 
 ```bash
-moon test                     # 97 个测试（含 185 例真实星历对拍、100 例合成差分、D1 单比特精确恢复与深层 fuzz）
+moon test                     # 100 个测试（含 185 例真实星历对拍、100 例合成差分、D1 单比特精确恢复与深层 fuzz）
 python3 scripts/test_fetch_nrt_bds.py  # 11 个 NRT 抓取合并离线单测（无网络）
 ./scripts/conformance.sh      # 用 RTKLIB C oracle 重生成全部差分夹具并跑测试（需 cc）
 
@@ -83,19 +83,19 @@ let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)�
 
 ## 核心模块与用法
 
-全部公开接口位于 `yydawx/moonsat/src/bds`（包名别名 `@bds`）：
+全部公开接口位于 `yydawx/moonsat/src/bds`（包名别名 `@bds`）。`0.11.0` 为破坏性清理版：公开子帧解码统一吃原始发射帧、`iono_slant_delay` 与 `healthy_only` 使用标签参数、`RinexNav.aodc` 命名统一，`BitVec`/组装器外部只读不可字面量构造；Web 桥导出 6 个函数，`decodeJson(hex, prn)`/`trackJson(hex, prn)` 显式传 PRN。迁移细节见 [CHANGELOG.md](CHANGELOG.md)：
 
 ### 1. B1I D1 电文与流式组装
 
 - 前导码同步（`split_subframes` 先验证候选 300-bit 归一化与头部再跳帧，避免噪声伪前导丢真帧）、BCH(15,11,1) 单比特纠错（BCH 为 t=1 完备码，多比特错误会被误纠而不报不可纠）、**11+11 顺序分组再交织**的正确解交织（先恢复数据序再读字段）。
-- `decode_d1` / `encode_d1` 全字段往返；单个子帧接口区分输入契约：`decode_sf1/2/3`、`decode_header` 接收 `normalize_subframe` 归一化后的子帧，`decode_sf1_raw`/`sf2_raw`/`sf3_raw`/`decode_header_raw` 直接收原始发射子帧；`FieldSpec` 位号为归一化数据序位号且返回副本。
+- `decode_d1` / `encode_d1` 全字段往返；`0.11.0` 起所有公开子帧/头部解码器（`decode_header`、`decode_sf1/2/3`、`decode_d2_header`）统一接收原始发射子帧并内部归一化（与 `decode_d1`/`decode_utc_params` 一致），越界 SOW（`≥604800`）或越界 DN（`0..6` 外）返回 `BadField`；`FieldSpec` 位号为归一化数据序位号且返回副本。
 - `D1Assembler::push` 流式喂原始子帧，按 6 s SOW 步进与周内范围校验组装（乱序、断点重置、跨周、三槽失配时保留最大相容子帧组，单个迟到子帧不连锁丢相邻有效组）。
-- `select_ephemeris` 按半周归一距离选**与查询时刻最接近 `toe`** 的星历（`t_abs` 为绝对 BDT 秒，可在 `max_age` 内选到略超前的 `toe`）；`select_ephemeris_ex(msgs, t_abs, max_age, true)` 第 4 个位置参数为 `healthy_only`，跳过 `SatH1` 不健康卫星。
+- `select_ephemeris` 按半周归一距离选**与查询时刻最接近 `toe`** 的星历（`t_abs` 为绝对 BDT 秒，可在 `max_age` 内选到略超前的 `toe`）；`select_ephemeris_ex(msgs, t_abs, max_age, healthy_only=true)` 的标签参数 `healthy_only~` 默认为 `false`，设 `true` 时跳过 `SatH1` 不健康卫星。
 
 ### 2. 星历轨道、RINEX 与历书
 
 - `satellite_state` / `satellite_position`：Kepler 牛顿迭代（容差 1e-12，非收敛/非法 `a` 返回零哨兵）、谐波摄动、相对论钟差、ICD 半周模归一（`toe/toc` 为 SOW，查询 `t` 传 SOW 或绝对 BDT 秒均可；半周折返点后 1 ms 内差分速度不保证连续）、1 ms 前向差分速度；GEO 按 ICD 特殊旋转（PRN 1..5 与 59..63，`satellite_state_ex` 可显式覆盖）。
-- **RINEX 3.x 读取**：`parse_rinex_nav(text)` 提取全部 `C` 记录为 `RinexNav`（含 `Ephemeris`、URA 米值、`healthy`（SatH1==0）、TGD1/2 秒值；拒绝 `NaN`/`Inf`、非法日历/PRN、`sqrt_a≤2500` 与越界偏心率；`iodc` 字段存的是 BDS `AODC` 历史命名），`parse_rinex_iono` 按 Time Mark + SV ID tag 配对读取 `BDSA/BDSB`（tag 冲突不混组返回 `None`，tag 缺失时回退无标签对；多时间窗组时取首个匹配对），`civil_to_bdt` 做 BDT 民用时间↔周/周内秒换算，`select_rinex_by_prn(recs, t_abs)` 按 `toc` 距离（绝对 BDT `t_abs`，不过滤健康）去重挑星。`sample_rinex_text()` 提供内置的真实 IGS BRDC 摘录。
+- **RINEX 3.x 读取**：`parse_rinex_nav(text)` 提取全部 `C` 记录为 `RinexNav`（含 `Ephemeris`、URA 米值、`healthy`（SatH1==0）、TGD1/2 秒值；拒绝 `NaN`/`Inf`、非法日历/PRN、`sqrt_a≤2500` 与越界偏心率；`aodc` 字段为 BDS `AODC`），`parse_rinex_iono` 按 Time Mark + SV ID tag 配对读取 `BDSA/BDSB`（tag 冲突不混组返回 `None`，tag 缺失时回退无标签对；多时间窗组时取首个匹配对），`civil_to_bdt` 做 BDT 民用时间↔周/周内秒换算，`select_rinex_by_prn(recs, t_abs, healthy_only=false)` 按半周归一 `toe` 距离（绝对 BDT `t_abs`，跨周锚定到各记录钟面周）去重挑星，`healthy_only=true` 时只保留健康星。`sample_rinex_text()` 提供内置的真实 IGS BRDC 摘录。
 - **历书**：`decode_almanac` / `encode_almanac` 覆盖卫星 1..30 及扩展页（子帧 5 页 11–23，AmID 表 5-13）的 31..63；`almanac_position`（同周 `t`）与 `almanac_position_w`（给定绝对 BDT 秒与 `WNa` 周基准）按 ICD 表 5-15 推算粗轨。
 - **历书健康页与 WNa**：`decode_almanac_health` 解析子帧 5 第 7 页（Hea1..19）、第 8 页（Hea20..30 + `WNa` + `toa2`）和第 24 页（扩展 Hea，表 5-17）；`hea_b1i_usable` 按表 5-16 判断 B1I 可用性。
 
@@ -107,7 +107,7 @@ let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)�
 ### 4. 几何、DOP、电离层与 SPP
 
 - CGCS2000 椭球换算、ECEF↔大地坐标、局部 ENU、方位/仰角/距离；`dop` / `dop_weighted`（无量纲加权 DOP，权重按均值归一，可用 `1/URA²` 表达相对权重且尺度不变）与 `ura_from_index`（表 5-4）。
-- `IonoModel::from_d1` / RINEX `BDSA/BDSB` 电离层模型，`iono_slant_delay` 实现 ICD 5.2.4.7 穿刺点 Klobuchar 模型（含 `|φM/π|` 绝对值、A2 截断、A4 钳位；`t` 按模 86400 地方时字面值判余弦窗）。
+- `IonoModel::from_d1` / RINEX `BDSA/BDSB` 电离层模型，`iono_slant_delay(m, lat=..., lon=..., az=..., el=..., t_sow=...)`（全标签参数防角度互换）实现 ICD 5.2.4.7 穿刺点 Klobuchar 模型（含 `|φM/π|` 绝对值、A2 截断、A4 钳位；`t` 按模 86400 地方时字面值判余弦窗）。
 - `solve_spp(obs, ephs, t, iono, min_el)`：Gauss-Newton 最小二乘单点定位（每次迭代按当前接收机/卫星钟差精化发射历元并重算卫星位置与钟差、Sagnac 地球自转项、`dts - TGD` 卫星钟差、可选电离层改正、仰角截止、PRN 去重与残差 RMS；`t` 为真实 BDT 接收时刻，粗差阈值判断由调用方参考 `rms` 进行）。
 
 ## 网页 demo
@@ -169,7 +169,7 @@ let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)�
 - **Geometry, DOP and positioning**: CGCS2000 transformations, look angles, (weighted) DOP, Klobuchar ionosphere model and Gauss-Newton single point positioning (`solve_spp`).
 - **Web demo**: static page (`web/`) where MoonBit compiled to JavaScript performs live D1 decoding and SPP positioning in the browser.
 
-Install from mooncakes with `moon add yydawx/moonsat@0.10.3`; run `moon test` for the full test and differential suite.
+Install from mooncakes with `moon add yydawx/moonsat@0.11.0`; run `moon test` for the full test and differential suite.
 
 ## 更多文档与引用
 

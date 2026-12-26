@@ -7,7 +7,7 @@
 - 联系方式：18635338740
 - GitHub 仓库：https://github.com/yydawx/moonsat
 - 在线演示（GitHub Pages）：https://yydawx.github.io/moonsat/
-- mooncakes 包：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.10.3`，Apache-2.0）
+- mooncakes 包：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.11.0`，Apache-2.0）
 - 项目方向：MoonBit 国产基础软件 / 卫星导航（GNSS）基础库与工具链
 - 是否为移植项目：否（原创纯 MoonBit 实现；以国家公开 ICD 标准和开源参考实现做差分/交叉验证）
 
@@ -22,12 +22,12 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码、�
 - **B1I D1 电文解码**：前导码（`11100010010`）同步与原始比特流切分；BCH(15,11,1)（g(x)=x⁴+x+1）单比特纠错；22 位信息按 **11+11 顺序分组交织**，解码先解交织恢复数据顺序（D1..D22）再读字段；子帧 1/2/3 星历 16 参数、钟差、电离层系数、TGD、URA/健康标识提取；覆盖字 1 特殊结构（前 15 bit 裸传）。
 - **D2（GEO）导航电文子帧 1**：与 D1 共用字级 BCH/交织；第 1..10 页周期（每 3 s 一页、150 bit 有效信息）解码，跨页 MSB/LSB 字段（a1/Cuc/e/Cic/i0/Ω̇/ω）拼接与二补码符号扩展，输出 `D1Message` 直接复用星历/轨道链路；流式 `D2Assembler` 按页号 +1、SOW +3 s 连续性校验组装、断点重启。位域逐字段核对 ICD 图 5-14-1..10 与 gnss-sdr `D2_*` 表。
 - **编解码闭环**：D1（子帧 1/2/3）、D2 子帧 1 十页、历书页、健康页、UTC 参数页均自带编码器与解码器，全字段往返测试可自证正确性。
-- **流式组装与星历选择**：`D1Assembler`（6 s SOW 步进与周内范围校验、乱序/断点/跨周、三槽失配保留最大相容子帧组）与 `D2Assembler`；`split_subframes` 验证候选窗口后跳帧；`select_ephemeris` 按半周归一距离选与查询时刻最接近 `toe` 的星历，`select_ephemeris_ex(..., healthy_only)`（位置参数）可选跳过 `SatH1` 不健康卫星。
+- **流式组装与星历选择**：`D1Assembler`（6 s SOW 步进与周内范围校验、乱序/断点/跨周、三槽失配保留最大相容子帧组）与 `D2Assembler`；`split_subframes` 验证候选窗口后跳帧；所有公开子帧解码器统一吃原始发射帧（内部归一化，热路径用私有 `*_norm`）；`select_ephemeris` 选最接近 `toe` 星历，`select_ephemeris_ex(..., healthy_only=true)` 标签参数（默认 false）跳过 `SatH1` 不健康卫星。
 - **广播星历轨道与钟差**：Kepler 牛顿迭代（容差 1e-12、最大 30 次、不收敛/非法 `a` 零哨兵）、谐波摄动改正、GEO 特殊旋转（BDS-2 PRN 1–5 与 BDS-3 PRN 59–63，`satellite_state_ex` 可覆盖）、相对论钟差；速度/钟漂采用 1 ms 前向差分；`wrap_tk` 按周全模归一到 `(-302400, 302400]`，SOW 与绝对 BDT 查询时刻均可配对。
 - **RINEX 3.x 广播星历读取**：`parse_rinex_nav` 解析 `C` 记录（8 行、19 字符列宽、兼容尾部截断行与 CRLF，拒绝 `NaN`/`Inf`、非法日历、越界 PRN 与非物理 `sqrt_a`/偏心率）为 `Ephemeris` 及 URA（米）、SatH1 健康标志、TGD1/2；`parse_rinex_iono` 按 RINEX 规范的 Time Mark + SV ID tag 配对 `BDSA/BDSB`（跳过全 0/非有限行，tag 冲突不混组、无 tag 才回退，支持 `d` 指数）；`civil_to_bdt` 负时间向下取整安全；`select_rinex_by_prn` 按 `toc` 去重挑星；`cmd/rinex` CLI 支持全星座概览与单星打印（非法参数非零退出）。
 - **历书与健康信息**：子帧 4/5 基础历书（卫星 1–30）与扩展历书页（子帧 5 页 11–23，AmID 分时播发 31–43 / 44–56 / 57–63，表 5-13）编解码；历书粗轨 `almanac_position`（表 5-15）与带 `WNa` 周基准、多周时间差安全归一的 `almanac_position_w`；子帧 5 第 7/8/24 页健康位（`Hea`）与 `WNa` 编解码及 `hea_b1i_usable`（表 5-16/5-17）。
 - **UTC 参数与闰秒换算**：子帧 5 第 10 页 UTC 参数编解码；`utc_from_bdt` 按 ICD 5.2.4.18 实现三种闰秒情形（含 `DN+2/3` 至 `DN+5/4` 插入窗口跨周连续处理、伸展日 `86400+ΔtLSF−ΔtLS`、`WN_LSF` 模 256）。
-- **电离层与 SPP 定位闭环**：ICD 5.2.4.7 Klobuchar 电离层模型（`|φM/π|` 穿刺点纬度比、`A2≥0` 截断、`A4` 钳位 `[72000,172800]`）与 TGD 改正；`solve_spp` 用 Gauss-Newton 由伪距解算接收机 ECEF 位置与钟差（每次迭代按当前接收机/卫星钟差精化发射历元、Sagnac 项、PRN 去重、仰角截止、后处理残差 RMS；测试与网页用独立几何飞行时延 + 地球自转旋转正演伪距），另有 URA 映射与均值归一相对加权 DOP（`dop_weighted`）。
+- **电离层与 SPP 定位闭环**：ICD 5.2.4.7 Klobuchar 电离层模型（`|φM/π|` 穿刺点纬度比、`A2≥0` 截断、`A4` 钳位 `[72000,172800]`，`iono_slant_delay` 全标签参数）与 TGD 改正；`solve_spp` 用 Gauss-Newton 由伪距解算接收机 ECEF 位置与钟差（每次迭代按当前接收机/卫星钟差精化发射历元、Sagnac 项、PRN 去重、仰角截止、后处理残差 RMS；测试与网页用独立几何飞行时延 + 地球自转旋转正演伪距），另有 URA 映射与均值归一相对加权 DOP（`dop_weighted`）。
 - **几何与 DOP**：CGCS2000 椭球、ECEF↔大地坐标（含高轨精度测试）、局部 ENU、方位/仰角/距离、星下点与轨迹采样；4×4 法方程求逆得 GDOP/PDOP/HDOP/VDOP/TDOP，正确处理同仰角环等奇异几何。
 - **性能**：`scripts/bench.sh`（release，Apple silicon）单核约 2.1M 星历状态/秒、60 万帧 D1 解码/秒（库为纯 MoonBit，未做底层汇编优化）。
 
@@ -37,11 +37,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码、�
    - 合成：以 RTKLIB `eph2pos()` 最小改造 fork 为 oracle（BSD-2，`vendor/rtklib_ref/`），种子化 20 星 × 5 历元共 100 例，最差位置误差 **3.0e-7 m**、速度 3.2e-4 m/s、钟差 0 s。
    - **真实广播星历**：从 IGS 公开汇总文件 `BRDC00IGS_R`（BKG 公开 HTTPS 镜像，免登录）提取 37 颗真实北斗卫星（GEO 4、IGSO 5、MEO 28）同一历元星历与 BDSA/BDSB 参数生成离线夹具；`moon test` 内由 MoonBit 解析器直接读取 RINEX 文本并与 RTKLIB 对拍 **185 例**（每星 `toe` 前后 ±1800/±3600 s 五个历元）：最差位置差 **1.25e-7 m**、速度 3.0e-4 m/s、钟差 **0 s**。`scripts/conformance.sh` 离线重生成 oracle 期望值，CI 按容差校验跨平台一致性。
 2. **独立实现物理层对拍**：与开源北斗信号模拟器 SignalSim 对拍，BCH 全部 2048 码字 2048/2048 一致、22-bit 数据字按 11+11 分组编码交织 2000/2000 一致；D1 字段位域 39/39、BCH 纠错表 15/15 与 gnss-sdr 一致。
-3. **回归、负路径与鲁棒性**：97 个 MoonBit 测试（含 900-bit 回归锁、100 组纯随机流 + 450 组合法前导码随机载荷内层解码测试、200/200 随机单比特错误精确恢复原消息、非往返 20 个星历比例因子锁、SPP 非零钟差物理正演验证、RINEX 非有限/非法日期/混 tag 拒绝、跨周与迟到组装恢复、闰秒跨周边界）+ 11 个 NRT 抓取合并离线 Python 单测；差分断言采用 `!(dp <= tol)` NaN 安全判定且位置/速度/钟差/钟漂四维均设容差，CI 同时校验提交生成测试与 CSV 同步、JS 桥产物与源码同步；GitHub Actions 在 ubuntu 与 macOS 双平台执行 `moon check --deny-warn` 与 `moon test`，Linux 额外执行 JS 后端测试（`src/bds` 与 `webapi`）并构建浏览器 JS 桥做 Node 数值冒烟。
+3. **回归、负路径与鲁棒性**：100 个 MoonBit 测试（含 900-bit 回归锁、100 组纯随机流 + 450 组合法前导码随机载荷内层解码测试、200/200 随机单比特错误精确恢复原消息、非往返 20 个星历比例因子锁、SPP 非零钟差物理正演验证、RINEX 非有限/非法日期/混 tag 拒绝与 BCH 合法越界 SOW/DN `BadField` 拒绝、跨周与迟到组装恢复、闰秒跨周边界）+ 11 个 NRT 抓取合并离线 Python 单测；差分断言采用 `!(dp <= tol)` NaN 安全判定且位置/速度/钟差/钟漂四维均设容差，CI 校验提交生成测试与 CSV 同步，并对已提交与重编 JS 桥分别做行为与敌意 JS 输入冒烟；GitHub Actions 在 ubuntu 与 macOS 双平台执行 `moon check --deny-warn` 与 `moon test`，Linux 额外执行 JS 后端测试（`src/bds` 与 `webapi`）并构建浏览器 JS 桥做 Node 冒烟。
 
 ## 交付形态与演示
 
-- **mooncakes 库**：`yydawx/moonsat@0.10.3`（Apache-2.0，`moon add yydawx/moonsat@0.10.3` 直接引用；`.moonignore` 排除纯展示截图减小下载包）。
+- **mooncakes 库**：`yydawx/moonsat@0.11.0`（Apache-2.0，`moon add yydawx/moonsat@0.11.0` 直接引用；`.moonignore` 排除纯展示截图减小下载包）。
 - **CLI 工具**：`cmd/decode`（D1 hex 端到端解码与重编码核验）、`cmd/rinex`（RINEX 解析与单星轨迹）、`cmd/spp`（定位闭环演示）、`cmd/demo`（真实 37 星轨迹/天顶图 SVG 与 DOP 表）、`cmd/bench`。
 - **网页 demo**：`web/` 零第三方前端依赖，已部署至 GitHub Pages（<https://yydawx.github.io/moonsat/>），也可本地 `./scripts/serve_web.sh` 运行：
   - 近实时北斗星下点轨迹（GitHub Actions 按小时计划从 BKG IGS `nrt` 按站合并刷新并按钟面周半周归一做龄期过滤——受 GitHub cron 调度延迟/跳过影响，以页面标注的实际抓取时间为准；打开自动播放且跨午夜连续推进，支持 1× 实时跟随当前 BDT 时刻与加速回放切换，轨道点/DOP 由 MoonBit 按显示时刻实时计算；`brdc_latest.rnx` 拉取失败回退内嵌样本时明确标注「非实时回退」）；
@@ -67,7 +67,7 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码、�
 ## 交付与复现
 
 ```bash
-moon test                 # 97 个测试（含 185 例真实星历、100 例合成差分）
+moon test                 # 100 个测试（含 185 例真实星历、100 例合成差分）
 python3 scripts/test_fetch_nrt_bds.py  # 11 个 NRT 抓取离线单测（无网络）
 ./scripts/conformance.sh  # 用 C oracle 重生成全部差分夹具并测试（离线，需 cc）
 moon run cmd/rinex -- 6   # 真实 RINEX 单星（C06 IGSO）轨迹与北京可见性
@@ -86,3 +86,4 @@ moon run cmd/decode       # D1 电文端到端解码
 - M9–M10 `v0.8.0`–`v0.9.0`：UTC 参数页与闰秒三情形换算、扩展历书页（卫星 31–63）、健康感知选星；D2（GEO）子帧 1 解码与组装。
 - M11 `v0.10.2`：RINEX 3 读取、185 例真实 IGS BRDC 星历对拍、历书健康页与 WNa；真实北斗星座 + 浏览器 SPP demo 并上线 GitHub Pages。
 - 验收前加固 `v0.10.3`：系统代码审查后修复 D1/D2 `π·2^-43` 比例常数笔误、SPP 发射历元迭代模型与自洽正演盲区、`wrap_tk` 全模归一与历书多周计算、公开字段解码契约/字段表可变引用泄漏、组装器迟到连锁丢组、RINEX 非有限/越界与电离层混 tag、差分 NaN 免疫与钟漂漏测、生成物/CI 门禁缺口，以及网页 GEO PRN 解码、跨午夜回跳、回退来源误标与帧浏览器原始值显示错误。
+- 破坏性 API 清理 `v0.11.0`（项目初期统一契约，去掉兼容包装）：公开子帧解码器统一吃原始发射帧（内部归一化、私有 `*_norm` 热路径），删除过渡 `*_raw` 包装；`RinexNav.iodc` 更名 `aodc`；`select_rinex_by_prn` 按跨周安全 `toe` 距离选星并支持 `healthy_only~`；`healthy_only` 与 `iono_slant_delay` 改标签参数；`BitVec`/组装器改 `pub struct` 外部只读；Web 桥收敛为 6 个导出（`decodeJson(hex, prn)`/`trackJson(hex, prn)`）并补齐严格 JS 边界类型校验（敌意 `undefined`/字符串/小数/缺参全部返回合法 `ok:false` JSON 不抛错）；测试达 100 个 MoonBit + 11 个离线 Python 单测。

@@ -96,8 +96,8 @@ Implemented modules:
 bits.mbt      MSB-first bit vector, ICD 1-based positions, signed/unsigned fields
 bch.mbt       BCH(15,11,1): polynomial encode/syndrome/single-bit correction
 d1.mbt        preamble sync (validated candidates), word de-interleaving into
-              normalized data-order layout, SF1/SF2/SF3 extraction on
-              normalized subframes (plus *_raw wrappers), raw split_subframes
+              normalized data-order layout, public decode_header/decode_sf1-3
+              on raw on-air subframes (package-private *_norm hot paths)
 d1_encode.mbt inverse encoder (round-trip tests) and raw -> physical units
 ```
 

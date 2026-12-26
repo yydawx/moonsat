@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.11.0
+
+Breaking API cleanup release (early-stage project: remove compatibility shims
+and unify contracts, plus strict JS boundary validation). Carries all `0.10.3`
+correctness fixes (`two_n43_pi`, SPP transmit epochs, modulo `wrap_tk`, RINEX
+and DOP hardening, differential gates).
+
+### Breaking changes (migration from `0.10.3`)
+
+- **All public subframe/header decoders take raw on-air subframes**:
+  `decode_header`, `decode_sf1`, `decode_sf2`, `decode_sf3`, `decode_d2_header`
+  now apply `normalize_subframe` internally, matching `decode_d1`,
+  `decode_utc_params`, `decode_almanac` and `decode_almanac_health`.
+  - Removed the `0.10.3` transitional `decode_header_raw` / `decode_sf*_raw`
+    wrappers — call `decode_sf1(raw)` etc. directly.
+  - Previously-normalized hot paths (`decode_d1`, `D1Assembler`, `D2Assembler`,
+    internal page decoders) call package-private `*_norm` helpers so frames are
+    normalized once, preserving decode throughput.
+  - `D1Error` adds `BadField(String)` for out-of-range values: header SOW
+    `>= 604800` (D1 and D2 `decode_header*`) and UTC `DN` outside `0..6`
+    (`decode_utc_params` now rejects BCH-valid `DN=255` frames, not only encoder
+    inputs). `D1Assembler` still filters non-6 s-aligned SOW subframes.
+- **`RinexNav.iodc` renamed to `RinexNav.aodc`** (it holds BDS `AODC`, matching
+  `D1Message.aodc`). `select_rinex_by_prn(recs, t_abs, healthy_only~ = false)`
+  now selects per PRN by closest `toe` (anchored near each record's clock week
+  and compared after half-week modulo normalisation) rather than closest `toc`,
+  and gains optional labeled `healthy_only~`.
+- **`select_ephemeris_ex` `healthy_only~` is now a labeled optional argument**
+  (`healthy_only~ : Bool = false`): call
+  `select_ephemeris_ex(msgs, t_abs, max_age, healthy_only=true)` or omit the
+  label for `false` (previously a positional `Bool`).
+- **`iono_slant_delay` arguments after `model` are labeled** to prevent
+  swapping consecutive `Double`s: call
+  `iono_slant_delay(m, lat=..., lon=..., az=..., el=..., t_sow=...)`.
+- **Encapsulation tightened**: `BitVec`, `D1Assembler`, `D2Assembler` changed
+  from `pub(all)` to `pub struct` — fields stay publicly readable, but external
+  packages can no longer build them via struct literals or assign fields;
+  construct via `BitVec::new`/`from_hex`/`from_string` and `*Assembler::new`.
+  Internal constants/helpers `sin_5`, `cos_5`, `segs_len` are no longer `pub`.
+- **Web bridge exports reduced from 8 to 6**: `decodeJson(hex, prn)` and
+  `trackJson(hex, prn)` require explicit `prn` (`1..63`); `decodeJsonPrn`,
+  `trackJsonPrn` and 1-argument default-PRN forms are removed. `web/moonsat.d.ts`
+  and `web/live.js` updated in lockstep.
+
+### Strict JS bridge boundary validation
+
+- `link-core` exports pass JS values untyped (`undefined`, `null`, strings and
+  fractional numbers reach MoonBit function bodies directly). New target-gated
+  files `webapi/boundary_js.mbt` (`extern "js"` `Number.isFinite`,
+  `Number.isInteger`, `typeof === "string"`) and `webapi/boundary_pure.mbt`
+  (native/wasm pure MoonBit) wired via `webapi/moon.pkg` `options(targets:)`.
+- All six exported bridge functions now never throw on hostile raw JS inputs:
+  non-numeric/non-finite Doubles, non-integer/out-of-range `prn` or `trail_n`,
+  non-string text, and missing arguments return valid JSON `{"ok":false,...}`
+  or `-1` for `setRinexText` (previously missing `prn` threw `TypeError` inside
+  `Int::to_string`, string `prn` produced invalid JSON `"prn":abc`, and `null`
+  coordinates silently coerced to `0°`). `trail_n` integer values remain
+  clamped to `2..120`.
+- `scripts/smoke_web_bridge.mjs` now includes this hostile-input matrix and CI
+  runs it against both the committed bundle and a freshly rebuilt bundle.
+- 100 tests (plus 11 offline Python NRT fetcher unit tests). Browser E2E on the
+  6-export bridge verified in headless Edge (decode/GEO track/SPP, zero errors).
+
 ## 0.10.3
 
 Correctness, physical-model, input-validation and verification-gate hardening

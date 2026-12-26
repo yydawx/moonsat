@@ -6,7 +6,7 @@
 ## 1. 开场（20 秒）
 
 - 一句话：moonsat 用**纯 MoonBit、零第三方依赖**实现北斗 B1I 电文解码、RINEX 星历读取、轨道钟差与单点定位，并用独立实现与真实广播星历对拍验证。
-- 指顶部 chips：GitHub · mooncakes 0.10.3 · ICD B1I 3.0 · 真实 IGS BRDC 星历 · RTKLIB 真实数据 Δ1.3e-7 m · 97 tests · CI。
+- 指顶部 chips：GitHub · mooncakes 0.11.0 · ICD B1I 3.0 · 真实 IGS BRDC 星历 · RTKLIB 真实数据 Δ1.3e-7 m · 100 tests · CI。
 
 ## 2. 实时北斗星下点轨迹（50 秒）
 
@@ -37,7 +37,7 @@
 ## 6. 命令行验证（90–120 秒）
 
 ```bash
-moon test                  # 97 个测试；输出里直接打印 real BRDC 185 例与合成 100 例的最差误差（含钟漂 dd）
+moon test                  # 100 个测试；输出里直接打印 real BRDC 185 例与合成 100 例的最差误差（含钟漂 dd）
 python3 scripts/test_fetch_nrt_bds.py  # 11 个 NRT 抓取合并离线单测（无网络）
 ./scripts/conformance.sh   # 离线用 C oracle 重生成全部夹具并复测（需 cc）
 
