@@ -109,7 +109,9 @@ pub fn decode_almanac_health(bits : BitVec) -> Result[HealthPage, D1Error] {
 
 ///|
 /// Encode a subframe 5 health page (page 7, 8 or 24). For page 24 pass
-/// `wna` holding the 2-bit AmID selector (1..3).
+/// `wna` holding the 2-bit AmID selector (1..3). `items` values `.1` are
+/// written into slots in array order (indices `.0` are labels for callers).
+/// Returns a zero-length `BitVec` for unsupported `page` values.
 pub fn encode_almanac_health(
   page : Int,
   wna : Int,
@@ -117,6 +119,9 @@ pub fn encode_almanac_health(
   items : Array[(Int, Int64)],
   sow : Int64,
 ) -> BitVec {
+  if page != 7 && page != 8 && page != 24 {
+    return BitVec::new(0)
+  }
   let bits = BitVec::new(subframe_bits)
   fill_header(bits, 5, sow)
   bits.set_unsigned(p_health_pnum, page.to_int64())

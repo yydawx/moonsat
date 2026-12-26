@@ -1,4 +1,13 @@
 ///|
+test "encoders fail closed on out-of-range identifiers" {
+  assert_eq(encode_almanac(sample_almanac(83), 0L).length(), 0)
+  assert_eq(encode_almanac(sample_almanac(0), 0L).length(), 0)
+  assert_eq(encode_almanac(sample_almanac(64), 0L).length(), 0)
+  assert_eq(encode_almanac_health(9, 1, 0L, [], 302400L).length(), 0)
+  assert_eq(encode_almanac_health(23, 1, 0L, [], 302400L).length(), 0)
+}
+
+///|
 fn sample_almanac(sat_id : Int) -> Almanac {
   {
     sat_id,

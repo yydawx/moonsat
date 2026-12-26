@@ -7,10 +7,17 @@
  *
  * Modifications for this oracle are marked [moonsat]:
  *   - system selection is hard-wired to BDS (SYS_CMP), prn = eph->prn
+ *     (mirrors upstream master prn<=5 GEO rule; upstream rtklib_2.4.3 branch
+ *     uses prn<=5 || prn>=59)
  *   - the position variance output (var_uraeph) is dropped
  *   - minimal type/macro definitions so this file builds standalone
- * Everything else (constants, iteration, formulas) is kept identical to
- * RTKLIB so MoonBit results can be diffed value-for-value.
+ *   - ephemeris/epoch times stored as plain double seconds (caller keeps
+ *     |t - toe| within half a week; conformance fixtures stay within 3600 s)
+ *   - RTOL_KEPLER set to 1E-12 to share tolerance with the MoonBit library
+ *     (upstream master uses 1E-14, rtklib_2.4.3 branch uses 1E-13)
+ *   - non-positive A or non-converged Kepler solve returns zeroed rs/dts
+ *     deterministically (upstream master leaves rs unspecified on overflow)
+ * Physical constants and formula structure otherwise mirror upstream RTKLIB.
  */
 #include <math.h>
 #include <stddef.h>
@@ -23,7 +30,7 @@
 #define SQR(x)   ((x) * (x))
 #define SIN_5    -0.0871557427476582 /* sin(-5.0 deg) */
 #define COS_5    0.9961946980917456  /* cos(-5.0 deg) */
-#define RTOL_KEPLER 1E-12
+#define RTOL_KEPLER 1E-12         /* [moonsat] shared with MoonBit (upstream master: 1E-14) */
 #define MAX_ITER_KEPLER 30
 
 static double timediff(gtime_t t1, gtime_t t2) {
@@ -45,7 +52,7 @@ static void ref_eph2pos(gtime_t time, const eph_t *eph, double *rs, double *dts)
   double xg, yg, zg, sino, coso;
   int n, prn;
 
-  if (eph->A <= 0.0) {
+  if (eph->A <= 0.0) { /* [moonsat] guard */
     rs[0] = rs[1] = rs[2] = *dts = 0.0;
     return;
   }
@@ -62,7 +69,7 @@ static void ref_eph2pos(gtime_t time, const eph_t *eph, double *rs, double *dts)
     Ek = E;
     E -= (E - eph->e * sin(E) - M) / (1.0 - eph->e * cos(E));
   }
-  if (n >= MAX_ITER_KEPLER) {
+  if (n >= MAX_ITER_KEPLER) { /* [moonsat] deterministic zero on non-convergence */
     rs[0] = rs[1] = rs[2] = *dts = 0.0;
     return;
   }

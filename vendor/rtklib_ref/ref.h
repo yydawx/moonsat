@@ -9,7 +9,7 @@ typedef struct {
 } gtime_t;
 
 typedef struct {
-  int prn; /* [moonsat] BDS PRN (1..63), 1..5 = GEO */
+  int prn; /* [moonsat] BDS PRN (1..63); oracle GEO rule prn<=5 (upstream master) */
   double toe, toes, toc;
   double A, e, i0, OMG0, omg, M0, deln, OMGd, idot;
   double cuc, cus, crc, crs, cic, cis;

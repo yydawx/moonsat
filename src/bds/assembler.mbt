@@ -27,8 +27,11 @@ fn sow_step(a : Int, b : Int) -> Int {
 }
 
 ///|
-/// Feed one raw subframe. Corrupt subframes are ignored; a completed and
-/// SOW-consistent set (t, t+6, t+12) yields a message and resets the state.
+/// Feed one raw subframe. Corrupt subframes or SOW values outside a week
+/// (or not 6 s aligned) are ignored; a completed and SOW-consistent set
+/// (t, t+6, t+12) yields a message and resets the state. When three slots
+/// disagree in SOW, the largest SOW-compatible subset is retained so a
+/// single late/stale subframe cannot discard a fresh SF1+SF2 pair.
 pub fn D1Assembler::push(
   self : D1Assembler,
   bits : BitVec,
@@ -40,6 +43,9 @@ pub fn D1Assembler::push(
   let hdr = match decode_header(norm) {
     Err(_) => return (self, None)
     Ok(h) => h
+  }
+  if hdr.sow < 0L || hdr.sow >= 604800L || hdr.sow % 6L != 0L {
+    return (self, None)
   }
   let candidate = match hdr.id {
     1 =>
@@ -64,8 +70,14 @@ pub fn D1Assembler::push(
       if sow_step(a.sow.to_int(), b.sow.to_int()) == 6 &&
         sow_step(a.sow.to_int(), c.sow.to_int()) == 12 {
         (D1Assembler::new(self.prn), Some(build_message(a, b, c, self.prn)))
+      } else if sow_step(a.sow.to_int(), b.sow.to_int()) == 6 {
+        ({ prn: self.prn, sf1: Some(a), sf2: Some(b), sf3: None }, None)
+      } else if sow_step(b.sow.to_int(), c.sow.to_int()) == 6 {
+        ({ prn: self.prn, sf1: None, sf2: Some(b), sf3: Some(c) }, None)
+      } else if sow_step(a.sow.to_int(), c.sow.to_int()) == 12 {
+        ({ prn: self.prn, sf1: Some(a), sf2: None, sf3: Some(c) }, None)
       } else {
-        // SOW sequence broke: keep only the subframe just received.
+        // SOW sequence broke beyond a compatible pair: keep only the latest.
         let fresh = D1Assembler::new(self.prn)
         let kept = match hdr.id {
           1 => { prn: fresh.prn, sf1: candidate.sf1, sf2: None, sf3: None }

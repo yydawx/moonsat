@@ -33,7 +33,7 @@ pub let max_iter_kepler : Int = 30
 /// square-root field). Decode `sqrtA` from the navigation message and
 /// square it before constructing this struct.
 pub(all) struct Ephemeris {
-  /// BDS PRN 1..63; PRN 1..5 are GEO and use the special rotation.
+  /// BDS PRN 1..63; PRN 1..5 and 59..63 are GEO and use the special rotation.
   prn : Int
   /// Semi-major axis (m).
   a : Double
@@ -65,11 +65,12 @@ pub(all) struct Ephemeris {
   cic : Double
   /// Amplitude of sine harmonic correction to inclination (rad).
   cis : Double
-  /// Ephemeris reference time (s), same time base as query time `t`.
+  /// Ephemeris reference time in seconds of BDT week (SOW, 0..604800).
+  /// Query `t` may be SOW or absolute BDT seconds (differences wrap mod week).
   toe : Double
-  /// `toe` expressed as seconds of week (s), used by the GEO rotation term.
+  /// Seconds-of-week reference used by the GEO rotation term (normally = toe).
   toes : Double
-  /// Clock reference time (s).
+  /// Clock reference time in seconds of BDT week (SOW).
   toc : Double
   /// Clock bias (s).
   af0 : Double

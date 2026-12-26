@@ -40,3 +40,32 @@ test "orbit state is week-periodic" {
     fail("clock not week-periodic")
   }
 }
+
+///|
+test "wrap_tk normalises modulo week for arbitrary offsets and is idempotent" {
+  for x in [1000000.0, -1000000.0, 1813400.0, -2500000.0, 302400.0, -302400.0, 6048000.0 + 123.0] {
+    let w = wrap_tk(x)
+    if !(w > -302400.0 - 1.0e-9 && w <= 302400.0) {
+      fail("wrap_tk(\{x}) = \{w} outside (-302400, 302400]")
+    }
+    let w2 = wrap_tk(w)
+    if (w2 - w).abs() > 1.0e-9 {
+      fail("wrap_tk not idempotent at \{x}: \{w} vs \{w2}")
+    }
+  }
+  if (wrap_tk(1000000.0) - -209600.0).abs() > 1.0e-9 {
+    fail("wrap_tk(1000000) expected -209600, got \{wrap_tk(1000000.0)}")
+  }
+  // SOW toe paired with absolute-BDT query time normalises to same orbit state
+  // (up to f64 SOW quantisation at absolute epoch magnitudes ~5e8 s).
+  let eph = sample_d1().to_ephemeris()
+  let t_sow = eph.toe + 1234.0
+  let t_abs = bdt_seconds(900, t_sow)
+  let a = satellite_state(eph, t_sow)
+  let b = satellite_state(eph, t_abs)
+  let dp = ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) +
+    (a.z - b.z) * (a.z - b.z)).sqrt()
+  if dp > 1.0e-3 {
+    fail("SOW vs absolute BDT query positions diverge: \{dp} m")
+  }
+}

@@ -202,6 +202,7 @@ test "real IGS BRDC BDS ephemerides match RTKLIB oracle" {
   let mut worst_pos = 0.0
   let mut worst_vel = 0.0
   let mut worst_clk = 0.0
+  let mut worst_drift = 0.0
   for item in rinex_real_expected {
     let (prn, t, exp) = item
     let mut found : RinexNav? = None
@@ -225,12 +226,14 @@ test "real IGS BRDC BDS ephemerides match RTKLIB oracle" {
     let dp = (dx * dx + dy * dy + dz * dz).sqrt()
     let dv = (dvx * dvx + dvy * dvy + dvz * dvz).sqrt()
     let dc = (st.clock_bias - exp.6).abs()
+    let dd = (st.clock_drift - exp.7).abs()
     if dp > worst_pos { worst_pos = dp }
     if dv > worst_vel { worst_vel = dv }
     if dc > worst_clk { worst_clk = dc }
-    if dp > 1.0e-3 || dv > 1.0e-3 || dc > 1.0e-11 {
-      fail("real BRDC case prn=\{prn} t=\{t} exceeded tolerance: dp=\{dp} dv=\{dv} dc=\{dc}")
+    if dd > worst_drift { worst_drift = dd }
+    if !(dp <= 1.0e-3) || !(dv <= 1.0e-3) || !(dc <= 1.0e-11) || !(dd <= 1.0e-13) {
+      fail("real BRDC case prn=\{prn} t=\{t} non-finite or exceeded tolerance: dp=\{dp} dv=\{dv} dc=\{dc} dd=\{dd}")
     }
   }
-  println("real BRDC: \{rinex_real_expected.length()} cases (37 sats incl GEO/IGSO/MEO) green; worst dp=\{worst_pos} m, dv=\{worst_vel} m/s, dc=\{worst_clk} s")
+  println("real BRDC: \{rinex_real_expected.length()} cases (37 sats incl GEO/IGSO/MEO) green; worst dp=\{worst_pos} m, dv=\{worst_vel} m/s, dc=\{worst_clk} s, dd=\{worst_drift} s/s")
 }

@@ -124,7 +124,7 @@ let two_n33 : Double = 1.1641532182693481e-10 // 2^-33
 let two_n31 : Double = 4.656612873077393e-10 // 2^-31
 
 ///|
-let two_n43_pi : Double = 3.570378106954721e-13 // pi * 2^-43
+let two_n43_pi : Double = dpi / 8796093022208.0 // pi * 2^-43
 
 ///|
 let two_n31_pi : Double = 1.4629180792671596e-9 // pi * 2^-31

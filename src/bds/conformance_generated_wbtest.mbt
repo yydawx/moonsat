@@ -110,9 +110,11 @@ test "differential conformance vs RTKLIB" {
   let tol_pos = 1.0e-3
   let tol_vel = 1.0e-3
   let tol_clk = 1.0e-12
+  let tol_drift = 1.0e-13
   let mut worst_pos = 0.0
   let mut worst_vel = 0.0
   let mut worst_clk = 0.0
+  let mut worst_drift = 0.0
   let mut idx = 0
   for entry in conformance_cases {
     let (eph, t, exp) = entry
@@ -136,11 +138,14 @@ test "differential conformance vs RTKLIB" {
     if dc > worst_clk {
       worst_clk = dc
     }
-    if dp > tol_pos || dv > tol_vel || dc > tol_clk || dd > 1.0e-9 {
-      fail("conformance case \{idx} exceeded tolerance: dp=\{dp} dv=\{dv} dc=\{dc} dd=\{dd}")
+    if dd > worst_drift {
+      worst_drift = dd
+    }
+    if !(dp <= tol_pos) || !(dv <= tol_vel) || !(dc <= tol_clk) || !(dd <= tol_drift) {
+      fail("conformance case \{idx} non-finite or exceeded tolerance: dp=\{dp} dv=\{dv} dc=\{dc} dd=\{dd}")
     }
     idx = idx + 1
   }
-  println("conformance: \{conformance_cases.length()} cases green; worst dp=\{worst_pos} m, dv=\{worst_vel} m/s, dc=\{worst_clk} s")
+  println("conformance: \{conformance_cases.length()} cases green; worst dp=\{worst_pos} m, dv=\{worst_vel} m/s, dc=\{worst_clk} s, dd=\{worst_drift} s/s")
 }
 

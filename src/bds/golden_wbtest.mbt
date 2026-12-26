@@ -47,18 +47,45 @@ test "golden frame decodes to the expected ephemeris" {
 }
 
 ///|
-fn fuzz_lcg(x : Int) -> Int {
-  (x * 1103515245 + 12345) & 0x7FFFFFFF
+fn fuzz_lcg63(s : Int64) -> Int64 {
+  // Keep positive 63-bit state and draw bit 40 (high bits do not alternate
+  // like bit 0 of a 32-bit LCG with odd multiplier and increment).
+  (s * 6364136223846793005L + 1442695040888963407L) & 0x7FFFFFFFFFFFFFFFL
 }
 
 ///|
-test "fuzz-lite: random frames never panic" {
-  let mut seed = 20261210
-  for _ in 0..<200 {
+fn fuzz_bit(seed : Int64) -> (Int64, Bool) {
+  let s = fuzz_lcg63(seed)
+  (s, ((s >> 40) & 1L) == 1L)
+}
+
+///|
+test "fuzz-lite: random streams never panic and vary across frames" {
+  let mut seed = 20261210L
+  let first_frame = BitVec::new(900)
+  for i in 1..=900 {
+    let (s, b) = fuzz_bit(seed)
+    seed = s
+    first_frame.set(i, b)
+  }
+  let mut distinct_second = 0
+  for frame_idx in 0..<100 {
     let raw = BitVec::new(900)
     for i in 1..=900 {
-      seed = fuzz_lcg(seed)
-      raw.set(i, (seed & 1) == 1)
+      let (s, b) = fuzz_bit(seed)
+      seed = s
+      raw.set(i, b)
+    }
+    if frame_idx == 0 {
+      let mut diff = 0
+      for i in 1..=900 {
+        if raw.get(i) != first_frame.get(i) {
+          diff = diff + 1
+        }
+      }
+      if diff > 0 {
+        distinct_second = distinct_second + 1
+      }
     }
     ignore(
       decode_d1(
@@ -70,5 +97,91 @@ test "fuzz-lite: random frames never panic" {
     )
     let assembler = D1Assembler::new(11)
     ignore(assembler.push(golden_slice(raw, 1)))
+    ignore(split_subframes(raw))
+  }
+  if distinct_second != 1 {
+    fail("fuzz PRNG produced a degenerate repeated frame")
+  }
+}
+
+///|
+test "fuzz: valid-preamble random payloads reach inner decoders" {
+  let mut seed = 987654321L
+  let mut norm_ok = 0
+  for frame_idx in 0..<150 {
+    for sf_id in 1..=3 {
+      let b = BitVec::new(subframe_bits)
+      for i in 1..=subframe_bits {
+        let (s, bit) = fuzz_bit(seed)
+        seed = s
+        b.set(i, bit)
+      }
+      for i in 1..=11 {
+        b.set(i, ((0b11100010010 >> (11 - i)) & 1) == 1)
+      }
+      b.set_unsigned(p_fraid, sf_id.to_int64())
+      ignore(decode_d1(b, b, b, 11))
+      match normalize_subframe(b) {
+        Ok(nb) => {
+          norm_ok = norm_ok + 1
+          ignore(decode_header(nb))
+          ignore(decode_sf1(nb))
+          ignore(decode_sf2(nb))
+          ignore(decode_sf3(nb))
+          ignore(decode_almanac(b))
+          ignore(decode_utc_params(b))
+        }
+        Err(_) => ()
+      }
+      let a = D1Assembler::new(11)
+      ignore(a.push(b))
+    }
+    let _ = frame_idx
+  }
+  if norm_ok != 450 {
+    fail("expected all 450 BCH-normalizable candidates to reach field extraction, got \{norm_ok}")
+  }
+}
+
+///|
+test "single-bit errors in BCH codewords always recover exact message" {
+  let mut seed = 20261226L
+  let mut exact_ok = 0
+  for k in 0..<200 {
+    let (s1, _) = fuzz_bit(seed)
+    seed = s1
+    let (s2, _) = fuzz_bit(seed)
+    seed = s2
+    let base = sample_d1()
+    let msg0 = {
+      ..base,
+      week: (900 + k % 50).to_int64(),
+      m0_raw: base.m0_raw + (s1 % 200000000L) - 100000000L,
+      delta_n_raw: base.delta_n_raw + (s2 % 20000L) - 10000L,
+      af0_raw: base.af0_raw + (s1 % 8000000L) - 4000000L,
+    }
+    let (e1, e2, e3) = encode_d1(msg0)
+    let raws : Array[BitVec] = []
+    for src in [e1, e2, e3] {
+      let dst = BitVec::new(subframe_bits)
+      for i in 1..=subframe_bits {
+        dst.set(i, src.get(i))
+      }
+      let (s3, _) = fuzz_bit(seed)
+      seed = s3
+      let pos = 16 + (((s3 >> 24) % 285L).to_int() % 285 + 285) % 285
+      dst.set(pos, !dst.get(pos))
+      raws.push(dst)
+    }
+    match decode_d1(raws[0], raws[1], raws[2], msg0.prn) {
+      Ok(back) =>
+        if same_d1(msg0, back) {
+          exact_ok = exact_ok + 1
+        }
+      Err(_) => ()
+    }
+  }
+  if exact_ok != 200 {
+    fail("expected 200/200 single-bit-error exact recoveries, got \{exact_ok}")
   }
 }

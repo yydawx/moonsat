@@ -115,8 +115,12 @@ pub fn decode_almanac(bits : BitVec) -> Result[Almanac, D1Error] {
 }
 
 ///|
-/// Encode an almanac page for satellite 1..63.
+/// Encode an almanac page for satellite 1..63. Returns a zero-length
+/// `BitVec` if `sat_id` is outside 1..63 (so it cannot decode as another sat).
 pub fn encode_almanac(alm : Almanac, sow : Int64) -> BitVec {
+  if alm.sat_id < 1 || alm.sat_id > 63 {
+    return BitVec::new(0)
+  }
   let bits = BitVec::new(subframe_bits)
   if alm.sat_id <= 24 {
     fill_header(bits, 4, sow)
@@ -148,7 +152,8 @@ pub fn encode_almanac(alm : Almanac, sow : Int64) -> BitVec {
 
 ///|
 /// Almanac satellite position (ECEF m) and clock bias (s) at time `t`
-/// (BDT seconds, same base as `toa` within the week; half-week normalised).
+/// (BDT seconds in the same week base as `toa`; `t - toa` normalised modulo
+/// week to (-half_week, half_week]).
 /// Implements ICD table 5-15; i0 = 0.30*pi for MEO/IGSO and 0 for GEO.
 pub fn almanac_position(alm : Almanac, t : Double) -> (Double, Double, Double, Double) {
   let toa = alm.toa_raw.to_double() * 4096.0

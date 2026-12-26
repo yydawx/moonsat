@@ -95,3 +95,21 @@ test "WNa resolution and absolute-time almanac position" {
   let (x3, y3, z3, _) = almanac_position(alm, toa + 3600.0)
   assert_true((x1 - x3).abs() < 1.0e-6 && (y1 - y3).abs() < 1.0e-6 && (z1 - z3).abs() < 1.0e-6)
 }
+
+///|
+test "almanac_position_w handles multi-week offsets via modulo wrap" {
+  let alm = sample_almanac(12) // toa = 60 * 4096 = 245760 s
+  let toa = alm.toa_raw.to_double() * 4096.0
+  // Query week 1100 while WNa resolves to week 1098 (~2.6 weeks difference).
+  let t_q = bdt_seconds(1100, 600000.0)
+  let w_full = resolve_wna(1098, 1100)
+  assert_eq(w_full, 1098)
+  let raw_diff = t_q - (w_full.to_double() * 604800.0 + toa)
+  let m = raw_diff - 604800.0 * (raw_diff / 604800.0).floor()
+  let expected_tk = if m > 302400.0 { m - 604800.0 } else { m }
+  assert_true((expected_tk - -250560.0).abs() < 1.0e-6)
+  let (xa, ya, za, _) = almanac_position_w(alm, 1098, t_q)
+  let (xb, yb, zb, _) = almanac_position(alm, toa + expected_tk)
+  let dp = ((xa - xb) * (xa - xb) + (ya - yb) * (ya - yb) + (za - zb) * (za - zb)).sqrt()
+  assert_true(dp < 1.0e-3)
+}

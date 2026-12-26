@@ -37,7 +37,9 @@ pub(all) struct UtcParams {
 }
 
 ///|
-/// Decode subframe 5 page 10 (UTC parameters).
+/// Decode subframe 5 page 10 from a raw on-air 300-bit subframe (UTC parameters).
+/// Note `dn` is returned as raw 0..255; ICD valid range is 0..6 (callers needing
+/// strict range validation should check `p.dn` before conversion).
 pub fn decode_utc_params(bits : BitVec) -> Result[UtcParams, D1Error] {
   match normalize_subframe(bits) {
     Err(e) => Err(e)
@@ -73,8 +75,11 @@ fn round_i64(x : Double) -> Int64 {
 
 ///|
 /// Encode subframe 5 page 10 from physical parameters (rounds to the raw
-/// quantisation).
+/// quantisation). Returns a zero-length `BitVec` if `dn` is outside 0..6.
 pub fn encode_utc_params(params : UtcParams, sow : Int64) -> BitVec {
+  if params.dn < 0 || params.dn > 6 {
+    return BitVec::new(0)
+  }
   let bits = BitVec::new(subframe_bits)
   fill_header(bits, 5, sow)
   bits.set_unsigned(p_al_pnum, 10L)
@@ -103,10 +108,13 @@ pub fn utc_from_bdt(params : UtcParams, week : Int, sow : Double) -> Double {
   let dw = (((diff + 128) % 256) + 256) % 256 - 128
   let b1 = params.dn.to_double() * 86400.0 + 57600.0 // DN + 2/3 day
   let b2 = params.dn.to_double() * 86400.0 + 108000.0 // DN + 5/4 day
-  if dw < 0 || (dw == 0 && sow < b1) {
+  // Compare window bounds against continuous time relative to week WN_LSF so
+  // windows crossing Saturday midnight (DN=6, b2 > 604800) extend into dw == 1.
+  let t_rel = dw.to_double() * 604800.0 + sow
+  if t_rel < b1 {
     let dt = params.dt_ls.to_double() + params.a0 + params.a1 * sow
     pmod(sow - dt, 86400.0)
-  } else if dw == 0 && sow < b2 {
+  } else if t_rel < b2 {
     let dt = params.dt_ls.to_double() + params.a0 + params.a1 * sow
     let w = pmod(sow - dt - 43200.0, 86400.0) + 43200.0
     pmod(w, 86400.0 + params.dt_lsf.to_double() - params.dt_ls.to_double())

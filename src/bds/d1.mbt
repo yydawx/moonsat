@@ -5,9 +5,12 @@
 // Word 1: preamble (11) + reserved (4) + one BCH(15,11) codeword.
 // Words 2..10: two interleaved BCH(15,11) codewords (22 info bits each).
 //
-// Bit positions below are 1-based transmitted positions within a 300-bit
-// subframe, cross-checked against the ICD layout figures (5-8/5-9/5-10)
-// and gnss-sdr's D1 field tables.
+// Field positions below are 1-based ICD data-order positions within the
+// normalized 300-bit layout produced by `normalize_subframe` (info bits in
+// positions 1..22 of each word slot with parity slots at 23..30; word 1
+// codeword info at 16..26 and parity at 27..30), cross-checked against the
+// ICD layout figures (5-8/5-9/5-10) and gnss-sdr's D1 field tables. They are
+// NOT raw on-air interleaved positions for words 2..10.
 
 ///|
 pub(all) enum D1Error {
@@ -20,7 +23,7 @@ pub(all) enum D1Error {
   BadD2Page(Int)
 }
 
-// --- constant field positions (transmitted bit, length) --------------------
+// --- constant field positions (normalized data-order position, length) -----
 
 ///|
 let p_pre : Array[(Int, Int)] = [(1, 11)]
@@ -239,14 +242,16 @@ fn write_info11(bits : BitVec, start : Int, info : Int) -> Unit {
 }
 
 ///|
-/// Verify, single-bit-correct and DE-INTERLEAVE all BCH codewords of a
-/// 300-bit subframe.
+/// Single-bit-correct and DE-INTERLEAVE the BCH codewords of a raw 300-bit
+/// subframe, restoring data-order positions for field extraction.
 ///
 /// ICD 5.1.3: the data bits are grouped 11+11 in order, each group is
 /// BCH(15,11)-coded, and the two codewords are interleaved bit-by-bit.
-/// Decoding therefore has to restore the data order (d1..d22 per word)
-/// before field extraction; the field tables in this file are data-order
-/// positions. Returns the normalized data-order subframe.
+/// Decoding therefore restores data order before field extraction; the field
+/// tables (`p_*`) match positions in this returned `BitVec`. Note BCH(15,11)
+/// is a perfect t=1 code: every 15-bit word maps to a codeword within distance
+/// 1, so multi-bit errors are miscorrected rather than reported via
+/// `BchUncorrectable` (kept defensively).
 pub fn normalize_subframe(bits : BitVec) -> Result[BitVec, D1Error] {
   let n = bits.length()
   if n != subframe_bits {
@@ -293,6 +298,10 @@ pub(all) struct SubframeHeader {
 }
 
 ///|
+///|
+/// Extract FraID and SOW from a NORMALIZED subframe (`normalize_subframe`
+/// output). Raw on-air frames must be normalized first (or use
+/// `decode_header_raw`); on-air bits give wrong SOW values here.
 pub fn decode_header(bits : BitVec) -> Result[SubframeHeader, D1Error] {
   if bits.length() != subframe_bits {
     return Err(BadLength(bits.length()))
@@ -340,6 +349,9 @@ pub(all) struct Sf1 {
 }
 
 ///|
+///|
+/// Extract SF1 fields from a NORMALIZED subframe (`normalize_subframe`
+/// output). For a raw on-air subframe use `decode_sf1_raw` instead.
 pub fn decode_sf1(bits : BitVec) -> Result[Sf1, D1Error] {
   match decode_header(bits) {
     Err(e) => Err(e)
@@ -388,6 +400,9 @@ pub(all) struct Sf2 {
 }
 
 ///|
+///|
+/// Extract SF2 fields from a NORMALIZED subframe (`normalize_subframe`
+/// output). For a raw on-air subframe use `decode_sf2_raw` instead.
 pub fn decode_sf2(bits : BitVec) -> Result[Sf2, D1Error] {
   match decode_header(bits) {
     Err(e) => Err(e)
@@ -425,6 +440,9 @@ pub(all) struct Sf3 {
 }
 
 ///|
+///|
+/// Extract SF3 fields from a NORMALIZED subframe (`normalize_subframe`
+/// output). For a raw on-air subframe use `decode_sf3_raw` instead.
 pub fn decode_sf3(bits : BitVec) -> Result[Sf3, D1Error] {
   match decode_header(bits) {
     Err(e) => Err(e)
@@ -571,8 +589,47 @@ pub fn decode_d1(
 }
 
 ///|
-/// Scan a raw bit stream for D1 subframes starting at the 11-bit preamble
-/// (11100010010) and return each aligned 300-bit subframe.
+/// Decode `SubframeHeader` directly from a raw on-air 300-bit subframe.
+pub fn decode_header_raw(bits : BitVec) -> Result[SubframeHeader, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_header(b)
+  }
+}
+
+///|
+/// Decode `Sf1` directly from a raw on-air 300-bit subframe.
+pub fn decode_sf1_raw(bits : BitVec) -> Result[Sf1, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_sf1(b)
+  }
+}
+
+///|
+/// Decode `Sf2` directly from a raw on-air 300-bit subframe.
+pub fn decode_sf2_raw(bits : BitVec) -> Result[Sf2, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_sf2(b)
+  }
+}
+
+///|
+/// Decode `Sf3` directly from a raw on-air 300-bit subframe.
+pub fn decode_sf3_raw(bits : BitVec) -> Result[Sf3, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_sf3(b)
+  }
+}
+
+///|
+/// Scan a raw on-air bit stream for D1 subframes starting at the 11-bit
+/// preamble (11100010010) and return aligned raw 300-bit subframes. A preamble
+/// match is only accepted if the candidate 300-bit window also normalizes to
+/// a valid header (FraID 1..5 and SOW within the week); otherwise scanning
+/// advances one bit so a false preamble in noise cannot skip a real frame.
 pub fn split_subframes(raw : BitVec) -> Array[BitVec] {
   let out : Array[BitVec] = []
   let pre = 0b11100010010
@@ -583,14 +640,23 @@ pub fn split_subframes(raw : BitVec) -> Array[BitVec] {
     for j in 0..<11 {
       window = (window << 1) | (if raw.get(i + j) { 1 } else { 0 })
     }
+    let mut accepted = false
     if window == pre {
       let sf = BitVec::new(subframe_bits)
       for j in 0..<subframe_bits {
         sf.set(j + 1, raw.get(i + j))
       }
-      out.push(sf)
-      i = i + subframe_bits
-    } else {
+      match decode_header_raw(sf) {
+        Ok(h) =>
+          if h.sow >= 0L && h.sow < 604800L {
+            out.push(sf)
+            i = i + subframe_bits
+            accepted = true
+          }
+        Err(_) => ()
+      }
+    }
+    if !accepted {
       i = i + 1
     }
   }
@@ -606,48 +672,51 @@ pub(all) struct FieldSpec {
 }
 
 ///|
-/// Bit layout of the key D1 fields (transmitted 1-based positions).
+/// Bit layout of the key D1 fields in 1-based normalized data-order positions
+/// (ICD figure positions in `normalize_subframe` output, NOT raw on-air
+/// interleaved positions). Returned `segs` arrays are fresh copies; mutating
+/// them never affects encoder or decoder tables.
 pub fn d1_field_specs() -> Array[FieldSpec] {
   [
-    { name: "Pre", sf: 1, segs: p_pre },
-    { name: "FraID", sf: 1, segs: p_fraid },
-    { name: "SOW", sf: 1, segs: p_sow },
-    { name: "SatH1", sf: 1, segs: p_sath1 },
-    { name: "AODC", sf: 1, segs: p_aodc },
-    { name: "URAI", sf: 1, segs: p_urai },
-    { name: "WN", sf: 1, segs: p_wn },
-    { name: "t_oc", sf: 1, segs: p_toc },
-    { name: "TGD1", sf: 1, segs: p_tgd1 },
-    { name: "TGD2", sf: 1, segs: p_tgd2 },
-    { name: "α0", sf: 1, segs: p_alpha0 },
-    { name: "α1", sf: 1, segs: p_alpha1 },
-    { name: "α2", sf: 1, segs: p_alpha2 },
-    { name: "α3", sf: 1, segs: p_alpha3 },
-    { name: "β0", sf: 1, segs: p_beta0 },
-    { name: "β1", sf: 1, segs: p_beta1 },
-    { name: "β2", sf: 1, segs: p_beta2 },
-    { name: "β3", sf: 1, segs: p_beta3 },
-    { name: "a2", sf: 1, segs: p_a2 },
-    { name: "a0", sf: 1, segs: p_a0 },
-    { name: "a1", sf: 1, segs: p_a1 },
-    { name: "AODE", sf: 1, segs: p_aode },
-    { name: "Δn", sf: 2, segs: p_delta_n },
-    { name: "Cuc", sf: 2, segs: p_cuc },
-    { name: "M0", sf: 2, segs: p_m0 },
-    { name: "e", sf: 2, segs: p_e },
-    { name: "Cus", sf: 2, segs: p_cus },
-    { name: "Crc", sf: 2, segs: p_crc },
-    { name: "Crs", sf: 2, segs: p_crs },
-    { name: "√A", sf: 2, segs: p_sqrt_a },
-    { name: "t_oe(hi)", sf: 2, segs: p_toe_hi },
-    { name: "t_oe(lo)", sf: 3, segs: p_toe_lo },
-    { name: "i0", sf: 3, segs: p_i0 },
-    { name: "Cic", sf: 3, segs: p_cic },
-    { name: "Ωdot", sf: 3, segs: p_omega_dot },
-    { name: "Cis", sf: 3, segs: p_cis },
-    { name: "IDOT", sf: 3, segs: p_idot },
-    { name: "Ω0", sf: 3, segs: p_omega0 },
-    { name: "ω", sf: 3, segs: p_omega },
+    { name: "Pre", sf: 1, segs: p_pre.copy() },
+    { name: "FraID", sf: 1, segs: p_fraid.copy() },
+    { name: "SOW", sf: 1, segs: p_sow.copy() },
+    { name: "SatH1", sf: 1, segs: p_sath1.copy() },
+    { name: "AODC", sf: 1, segs: p_aodc.copy() },
+    { name: "URAI", sf: 1, segs: p_urai.copy() },
+    { name: "WN", sf: 1, segs: p_wn.copy() },
+    { name: "t_oc", sf: 1, segs: p_toc.copy() },
+    { name: "TGD1", sf: 1, segs: p_tgd1.copy() },
+    { name: "TGD2", sf: 1, segs: p_tgd2.copy() },
+    { name: "α0", sf: 1, segs: p_alpha0.copy() },
+    { name: "α1", sf: 1, segs: p_alpha1.copy() },
+    { name: "α2", sf: 1, segs: p_alpha2.copy() },
+    { name: "α3", sf: 1, segs: p_alpha3.copy() },
+    { name: "β0", sf: 1, segs: p_beta0.copy() },
+    { name: "β1", sf: 1, segs: p_beta1.copy() },
+    { name: "β2", sf: 1, segs: p_beta2.copy() },
+    { name: "β3", sf: 1, segs: p_beta3.copy() },
+    { name: "a2", sf: 1, segs: p_a2.copy() },
+    { name: "a0", sf: 1, segs: p_a0.copy() },
+    { name: "a1", sf: 1, segs: p_a1.copy() },
+    { name: "AODE", sf: 1, segs: p_aode.copy() },
+    { name: "Δn", sf: 2, segs: p_delta_n.copy() },
+    { name: "Cuc", sf: 2, segs: p_cuc.copy() },
+    { name: "M0", sf: 2, segs: p_m0.copy() },
+    { name: "e", sf: 2, segs: p_e.copy() },
+    { name: "Cus", sf: 2, segs: p_cus.copy() },
+    { name: "Crc", sf: 2, segs: p_crc.copy() },
+    { name: "Crs", sf: 2, segs: p_crs.copy() },
+    { name: "√A", sf: 2, segs: p_sqrt_a.copy() },
+    { name: "t_oe(hi)", sf: 2, segs: p_toe_hi.copy() },
+    { name: "t_oe(lo)", sf: 3, segs: p_toe_lo.copy() },
+    { name: "i0", sf: 3, segs: p_i0.copy() },
+    { name: "Cic", sf: 3, segs: p_cic.copy() },
+    { name: "Ωdot", sf: 3, segs: p_omega_dot.copy() },
+    { name: "Cis", sf: 3, segs: p_cis.copy() },
+    { name: "IDOT", sf: 3, segs: p_idot.copy() },
+    { name: "Ω0", sf: 3, segs: p_omega0.copy() },
+    { name: "ω", sf: 3, segs: p_omega.copy() },
   ]
 }
 

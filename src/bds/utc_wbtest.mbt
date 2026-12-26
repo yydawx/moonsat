@@ -99,3 +99,28 @@ test "BDT to UTC conversion across the leap-second insertion window" {
     fail("WN_LSF modulo-256 wrap wrong")
   }
 }
+
+///|
+test "UTC leap insertion window crossing Saturday midnight into next week" {
+  // DN=6: b1 = 6*86400 + 57600 = 576000 (Sat 16:00), b2 = 626400 = week+1 SOW 21600.
+  let p : UtcParams = { a0: 0.0, a1: 0.0, dt_ls: 4, dt_lsf: 5, wn_lsf: 100, dn: 6 }
+  let close = fn(a : Double, b : Double) -> Bool { (a - b).abs() < 1.0e-8 }
+  if !close(utc_from_bdt(p, 100, 57599.999), 57595.999) ||
+    !close(utc_from_bdt(p, 100, 576000.0), 57596.0) {
+    fail("DN=6 window start transition mismatch")
+  }
+  // Next-week portion of the window must use formula 2, not formula 3.
+  if !close(utc_from_bdt(p, 101, 0.0), 86396.0) ||
+    !close(utc_from_bdt(p, 101, 2.5), 86398.5) ||
+    !close(utc_from_bdt(p, 101, 4.999), 86400.999) ||
+    !close(utc_from_bdt(p, 101, 5.0), 0.0) {
+    fail("DN=6 next-week leap-second segment mismatch (expected ICD case 2 values)")
+  }
+  if !close(utc_from_bdt(p, 101, 21599.999), 21594.999) ||
+    !close(utc_from_bdt(p, 101, 21600.0), 21595.0) {
+    fail("DN=6 window end transition mismatch")
+  }
+  // Out-of-range encoder DN fails closed rather than truncating silently.
+  let bad : UtcParams = { ..p, dn: 255 }
+  assert_eq(encode_utc_params(bad, 302400L).length(), 0)
+}

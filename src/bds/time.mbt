@@ -26,13 +26,14 @@ pub fn bdt_split(t : Double) -> (Int, Double) {
 }
 
 ///|
-/// Normalise a time difference to +/- half a week (ICD table 5-11).
+/// Normalise a time difference modulo one week to (-half_week, half_week]
+/// (ICD table 5-11 half-week normalisation). Handles arbitrary week offsets,
+/// so a query time in SOW or absolute BDT seconds can both pair with a SOW toe.
 pub fn wrap_tk(tk : Double) -> Double {
-  if tk > half_week {
-    tk - secs_per_week
-  } else if tk < -half_week {
-    tk + secs_per_week
+  let r = tk - secs_per_week * (tk / secs_per_week).floor()
+  if r > half_week {
+    r - secs_per_week
   } else {
-    tk
+    r
   }
 }

@@ -46,6 +46,25 @@ test "geo prn classification covers BDS-2 and BDS-3 GEO" {
   if is_geo_prn(64) {
     fail("PRN 64 should not be GEO")
   }
+  if is_geo_prn(0) || is_geo_prn(-1) || is_geo_prn(-3) {
+    fail("non-positive PRNs must not be classified as GEO")
+  }
+}
+
+///|
+test "BDS-3 GEO PRN 60 ground track stays near a fixed subpoint" {
+  let eph = geo_like_ephemeris(60)
+  let pts = ground_track(eph, eph.toe - 1800.0, eph.toe + 86400.0 - 1800.0, 1800.0)
+  if pts.length() < 40 {
+    fail("unexpected ground track sample count")
+  }
+  let lon0 = pts[0].lon
+  for p in pts {
+    // GEO stays near its slot; a non-rotated inertial orbit sweeps longitude.
+    if (p.lon - lon0).abs() > deg(5.0) || p.lat.abs() > deg(10.0) {
+      fail("PRN 60 subpoint drifted like non-GEO: lat=\{p.lat} lon=\{p.lon}")
+    }
+  }
 }
 
 ///|

@@ -5,7 +5,8 @@
 // directly. Two ICD-driven extensions are inert inside the conformance
 // window (|tk| <= 302400 s, PRN 1..20): half-week time normalisation and
 // the BDS-3 GEO rotation for PRN 59..63.
-// Time base: BDT seconds, query time `t` and `Ephemeris::toe` share it.
+// Time base: `Ephemeris::toe`/`toc` are seconds of BDT week (SOW); query `t`
+// may be SOW or absolute BDT seconds since tk/tck normalise modulo one week.
 
 ///|
 priv struct PosClock {
@@ -17,7 +18,7 @@ priv struct PosClock {
 
 ///|
 fn eph2pos_ex(eph : Ephemeris, t : Double, geo : Bool) -> PosClock {
-  if eph.a <= 0.0 {
+  if !(eph.a > 0.0) || eph.a.is_inf() || eph.ecc.is_nan() || eph.ecc.is_inf() {
     return { x: 0.0, y: 0.0, z: 0.0, dts: 0.0 }
   }
   // ICD table 5-11: normalise the time difference to half a week.
@@ -83,7 +84,7 @@ fn eph2pos_ex(eph : Ephemeris, t : Double, geo : Bool) -> PosClock {
 /// True for BDS GEO PRNs: BDS-2 GEO are PRN 1..5, BDS-3 GEO are PRN 59..63.
 /// GEO satellites use the ICD special rotation (see eph2pos_ex).
 pub fn is_geo_prn(prn : Int) -> Bool {
-  prn <= 5 || (prn >= 59 && prn <= 63)
+  (prn >= 1 && prn <= 5) || (prn >= 59 && prn <= 63)
 }
 
 ///|

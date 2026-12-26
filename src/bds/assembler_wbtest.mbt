@@ -118,3 +118,92 @@ test "assembler handles SOW wrap at the week boundary" {
     None => fail("no message at week boundary")
   }
 }
+
+///|
+fn feed_sf(a : D1Assembler, kind : Int, sow : Int64) -> (D1Assembler, D1Message?) {
+  let m = sample_d1().with_sow(sow)
+  let b = if kind == 1 {
+    encode_sf1(m)
+  } else if kind == 2 {
+    encode_sf2(m)
+  } else {
+    encode_sf3(m)
+  }
+  a.push(b)
+}
+
+///|
+test "assembler retains fresh SF1+SF2 when one old SF3 arrives late" {
+  let seq : Array[(Int, Int64)] = []
+  for g in 0..<8 {
+    let s0 = (g * 30).to_int64()
+    seq.push((1, s0))
+    seq.push((2, s0 + 6))
+    // Group with SOW 90 misses SF3(102); inject it late just before SF3(132).
+    if s0 != 90 {
+      seq.push((3, s0 + 12))
+    }
+    if s0 == 120 {
+      seq.insert(seq.length() - 1, (3, 102L))
+    }
+  }
+  let mut a = D1Assembler::new(11)
+  let out_sows : Array[Int64] = []
+  for item in seq {
+    let (a2, msg) = feed_sf(a, item.0, item.1)
+    a = a2
+    match msg {
+      Some(m) => out_sows.push(m.sow)
+      None => ()
+    }
+  }
+  // Group 90's SF3 missed its own frame window before SF1(120) replaced the
+  // slot, so single-slot state cannot emit 90 itself; crucially groups 120+
+  // must NOT be collateral-dropped (previously 120 and 150 were also lost).
+  assert_eq(out_sows, [0L, 30L, 60L, 120L, 150L, 180L, 210L])
+}
+
+///|
+test "assembler ignores stale SF3 arriving after a group completed" {
+  let mut a = D1Assembler::new(11)
+  let out_sows : Array[Int64] = []
+  let seq : Array[(Int, Int64)] = [
+    (1, 0L), (2, 6L), (3, 12L), (1, 30L), (2, 36L), (3, 42L), (1, 60L), (2, 66L), (3, 72L),
+    (1, 90L), (2, 96L), (1, 120L), (2, 126L), (3, 132L), (3, 102L),
+    (1, 150L), (2, 156L), (3, 162L), (1, 180L), (2, 186L), (3, 192L),
+  ]
+  for item in seq {
+    let (a2, msg) = feed_sf(a, item.0, item.1)
+    a = a2
+    match msg {
+      Some(m) => out_sows.push(m.sow)
+      None => ()
+    }
+  }
+  assert_eq(out_sows, [0L, 30L, 60L, 120L, 150L, 180L])
+}
+
+///|
+test "assembler ignores out-of-range or unaligned SOW values" {
+  let mut a = D1Assembler::new(11)
+  let mut emitted = 0
+  for item in [(1, 604900L), (2, 604906L), (3, 604912L), (1, 301203L), (2, 301209L), (3, 301215L)] {
+    let (a2, msg) = feed_sf(a, item.0, item.1)
+    a = a2
+    match msg {
+      Some(_) => emitted = emitted + 1
+      None => ()
+    }
+  }
+  if emitted != 0 {
+    fail("assembler accepted out-of-range or unaligned SOW triplets")
+  }
+  // A subsequent valid triplet still assembles cleanly after ignored junk.
+  let (a1, _) = feed_sf(a, 1, 600000L)
+  let (a2, _) = feed_sf(a1, 2, 600006L)
+  let (_, out) = feed_sf(a2, 3, 600012L)
+  match out {
+    Some(m) => assert_eq(m.sow, 600000L)
+    None => fail("valid triplet after invalid SOW failed to assemble")
+  }
+}

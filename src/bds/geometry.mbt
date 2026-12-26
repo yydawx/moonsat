@@ -121,6 +121,9 @@ pub fn look_angle(sat : Ecef, obs : Geodetic) -> LookAngle {
   let mut az = @math.atan2(enu.e, enu.n)
   if az < 0.0 {
     az = az + 2.0 * dpi
+    if az >= 2.0 * dpi {
+      az = 0.0
+    }
   }
   { az, el, range: rng }
 }

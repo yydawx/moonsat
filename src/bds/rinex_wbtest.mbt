@@ -82,7 +82,7 @@ test "RINEX real header Klobuchar coefficients produce plausible delays" {
   assert_true((m.beta0 - 96256.0).abs() < 1.0e-6)
   let obs : Geodetic = { lat: deg(39.9042), lon: deg(116.4074), height: 50.0 }
   let d = iono_slant_delay(m, obs.lat, obs.lon, deg(90.0), deg(30.0), 432000.0)
-  // 0.5 m .. 40 m of vertical/slant delay at 30 deg elevation
+  // Slant delay in seconds: 1e-9..2e-7 s corresponds to ~0.3..60 m path delay.
   assert_true(d > 1.0e-9 && d < 2.0e-7)
 }
 
@@ -151,7 +151,7 @@ fn iono_line(label : String, vals : Array[String], tag : String) -> String {
 }
 
 ///|
-test "RINEX iono header pairs alpha and beta by matching signal tag" {
+test "RINEX iono header pairs alpha and beta by matching tag" {
   // beta for M 05 appears before W 02's pair; an all-zero BDSA precedes the real one.
   let hdr : Array[String] = [
     "     3.04           N: GNSS NAV DATA    C                   RINEX VERSION / TYPE",
@@ -201,5 +201,143 @@ test "RINEX parser accepts space-padded single-digit PRNs (C 2)" {
   }
   if recs.length() != 1 || recs[0].prn != 2 || recs[0].eph.prn != 2 {
     fail("expected single record for PRN 2 from 'C 2'")
+  }
+}
+
+///|
+fn syn_f4(a : String, b : String, c : String, d : String) -> String {
+  "    " + pad_field(a, 19) + pad_field(b, 19) + pad_field(c, 19) + pad_field(d, 19)
+}
+
+///|
+fn syn_clk(epoch23 : String, a : String, b : String, c : String) -> String {
+  epoch23 + pad_field(a, 19) + pad_field(b, 19) + pad_field(c, 19)
+}
+
+///|
+/// Synthetic valid BDS RINEX record with toc SOW (435600) != toe (432000).
+fn syn_record_lines(epoch23 : String) -> Array[String] {
+  [
+    syn_clk(epoch23, "1.0E-4", "1.0E-12", "0.0"),
+    syn_f4("2.0", "10.0", "1.0E-9", "0.1"),
+    syn_f4("1.0E-5", "0.001", "2.0E-5", "6000.0"),
+    syn_f4("432000.0", "1.0E-7", "1.0", "-1.0E-7"),
+    syn_f4("0.9", "100.0", "0.4", "-2.6E-9"),
+    syn_f4("1.0E-10", "0.0", "1093.0", "0.0"),
+    syn_f4("2.8", "0.0", "1.0E-8", "2.0E-8"),
+    syn_f4("432000.0", "3.0", "0.0", "0.0"),
+  ]
+}
+
+///|
+fn syn_rinex_text(rec : Array[String]) -> String {
+  "     3.04           N: GNSS NAV DATA    C                   RINEX VERSION / TYPE\n" +
+  "                                                            END OF HEADER\n" +
+  rec.join("\n") + "\n"
+}
+
+///|
+test "RINEX parser keeps toc from clock epoch distinct from toe" {
+  // Clock epoch 2026-12-18 01:00:00 BDT -> SOW = 432000 + 3600 = 435600; toe = 432000.
+  let rec = syn_record_lines("C05 2026 12 18 01 00 00")
+  let rs = match parse_rinex_nav(syn_rinex_text(rec)) {
+    Ok(v) => v
+    Err(e) => fail("synthetic RINEX failed: " + e.to_text())
+  }
+  assert_eq(rs.length(), 1)
+  assert_eq(rs[0].prn, 5)
+  assert_eq(rs[0].toc, 435600.0)
+  assert_eq(rs[0].eph.toc, 435600.0)
+  assert_eq(rs[0].eph.toe, 432000.0)
+  assert_eq(rs[0].iodc, 3) // AODC from line 8 field 2
+}
+
+///|
+test "RINEX parser rejects NaN, Inf and out-of-range fields/dates/PRNs" {
+  // sqrt_a = NaN and sqrt_a = 1.0 must both fail.
+  let mut r = syn_record_lines("C05 2026 12 18 00 00 00")
+  r[2] = syn_f4("1.0E-5", "0.001", "2.0E-5", "NaN")
+  match parse_rinex_nav(syn_rinex_text(r)) {
+    Ok(_) => fail("NaN sqrt_a accepted")
+    Err(_) => ()
+  }
+  r = syn_record_lines("C05 2026 12 18 00 00 00")
+  r[2] = syn_f4("1.0E-5", "0.001", "2.0E-5", "1.0")
+  match parse_rinex_nav(syn_rinex_text(r)) {
+    Ok(_) => fail("sqrt_a = 1 (a=1 m) accepted")
+    Err(BadSemiMajorAxis(_)) => ()
+    Err(_) => fail("wrong error for tiny sqrt_a")
+  }
+  // af0 = Infinity rejected.
+  r = syn_record_lines("C05 2026 12 18 00 00 00")
+  r[0] = syn_clk("C05 2026 12 18 00 00 00", "Infinity", "0.0", "0.0")
+  match parse_rinex_nav(syn_rinex_text(r)) {
+    Ok(_) => fail("Infinity af0 accepted")
+    Err(BadNumber(_)) => ()
+    Err(_) => fail("wrong error for Infinity af0")
+  }
+  // Eccentricity >= 1 rejected.
+  r = syn_record_lines("C05 2026 12 18 00 00 00")
+  r[2] = syn_f4("1.0E-5", "1.2", "2.0E-5", "6000.0")
+  match parse_rinex_nav(syn_rinex_text(r)) {
+    Ok(_) => fail("ecc = 1.2 accepted")
+    Err(BadRecord(_)) => ()
+    Err(_) => fail("wrong error for ecc >= 1")
+  }
+  // Out-of-range PRNs (0, 64) rejected.
+  for p_line in ["C00 2026 12 18 00 00 00", "C64 2026 12 18 00 00 00"] {
+    let bad_r = syn_record_lines(p_line)
+    match parse_rinex_nav(syn_rinex_text(bad_r)) {
+      Ok(_) => fail("out-of-range PRN accepted: \{p_line}")
+      Err(BadRecord(_)) => ()
+      Err(_) => fail("wrong error for PRN range")
+    }
+  }
+  // Invalid calendar dates/hours rejected instead of silently normalised.
+  for ep in ["C05 2026 13 10 00 00 00", "C05 2026 12 40 00 00 00", "C05 2026 02 30 00 00 00", "C05 2026 12 18 24 00 00"] {
+    let bad_r = syn_record_lines(ep)
+    match parse_rinex_nav(syn_rinex_text(bad_r)) {
+      Ok(_) => fail("invalid epoch accepted: \{ep}")
+      Err(BadRecord(_)) => ()
+      Err(_) => fail("wrong error for invalid epoch")
+    }
+  }
+  // Non-blank first 4 columns on continuation lines (e.g. QZSS J) rejected.
+  r = syn_record_lines("C05 2026 12 18 00 00 00")
+  r[3] = "J01" + r[3]
+  match parse_rinex_nav(syn_rinex_text(r)) {
+    Ok(_) => fail("non-blank continuation prefix accepted")
+    Err(BadRecord(_)) => ()
+    Err(_) => fail("wrong error for non-4X continuation line")
+  }
+}
+
+///|
+test "RINEX iono refuses to mix mismatched tags, allows untagged fallback and lowercase d" {
+  let hdr_pre = "     3.04           N: GNSS NAV DATA    C                   RINEX VERSION / TYPE\n"
+  let hdr_end = "\n" + pad_field("", 60) + "END OF HEADER\n"
+  let a_w = iono_line("BDSA", ["2.0D-08", "-1.0D-08", "-4.0D-07", "8.0D-07"], "W 02")
+  let b_m = iono_line("BDSB", ["9.0D+04", "1.0D+04", "1.0D+05", "1.0D+05"], "M 05")
+  match parse_rinex_iono(hdr_pre + a_w + "\n" + b_m + hdr_end) {
+    Some(_) => fail("mismatched W 02 alpha + M 05 beta were mixed")
+    None => ()
+  }
+  let a_none = iono_line("BDSA", ["1.0D-08", "2.0D-08", "0.0D+00", "0.0D+00"], "")
+  let b_none = iono_line("BDSB", ["1.0D+05", "2.0D+05", "0.0D+00", "0.0D+00"], "")
+  match parse_rinex_iono(hdr_pre + a_none + "\n" + b_none + hdr_end) {
+    Some(m) => {
+      assert_true((m.alpha0 - 1.0e-8).abs() < 1.0e-20)
+      assert_true((m.beta0 - 1.0e5).abs() < 1.0e-6)
+    }
+    None => fail("untagged fallback pair should parse")
+  }
+  let a_low = iono_line("BDSA", ["1.0d-08", "2.0d-08", "0.0d+00", "0.0d+00"], "W 02")
+  let b_low = iono_line("BDSB", ["1.5d+05", "2.5d+05", "0.0D+00", "0.0D+00"], "W 02")
+  match parse_rinex_iono(hdr_pre + a_low + "\n" + b_low + hdr_end) {
+    Some(m) => {
+      assert_true((m.alpha0 - 1.0e-8).abs() < 1.0e-20)
+      assert_true((m.beta0 - 1.5e5).abs() < 1.0e-6)
+    }
+    None => fail("lowercase d exponent in BDSA/BDSB rejected")
   }
 }

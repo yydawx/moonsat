@@ -10,6 +10,7 @@ Usage: check_reproducible.py <expected_a.csv> <expected_b.csv>
 Columns: x, y, z, vx, vy, vz, clock_bias, clock_drift
 """
 
+import math
 import sys
 
 TOLS = [
@@ -38,6 +39,12 @@ def rows(path):
 def main():
     a_path, b_path = sys.argv[1], sys.argv[2]
     a, b = rows(a_path), rows(b_path)
+    for label, table in (("a", a), ("b", b)):
+        for i, r in enumerate(table):
+            if len(r) != len(TOLS):
+                raise SystemExit(f"{label} row {i}: unexpected column count")
+            if not all(math.isfinite(v) for v in r):
+                raise SystemExit(f"{label} row {i}: non-finite value {r}")
     if len(a) != len(b):
         raise SystemExit(f"row count mismatch: {len(a)} vs {len(b)}")
     worst = [0.0] * len(TOLS)
@@ -46,12 +53,12 @@ def main():
             raise SystemExit(f"row {i}: unexpected column count")
         for j, (va, vb) in enumerate(zip(ra, rb)):
             d = abs(va - vb)
+            if not math.isfinite(d) or d > TOLS[j]:
+                raise SystemExit(
+                    f"row {i} col {j}: non-finite or out-of-tolerance |{va} - {vb}| = {d} > tol {TOLS[j]}"
+                )
             if d > worst[j]:
                 worst[j] = d
-            if d > TOLS[j]:
-                raise SystemExit(
-                    f"row {i} col {j}: |{va} - {vb}| = {d} > tol {TOLS[j]}"
-                )
     print(
         "reproducible within tolerance; worst deltas: "
         + ", ".join(f"{w:.3g}" for w in worst)

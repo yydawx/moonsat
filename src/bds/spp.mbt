@@ -1,10 +1,10 @@
 // Single point positioning (SPP) from B1I pseudoranges.
 //
 // Gauss-Newton least squares with 4 unknowns (ECEF x/y/z + receiver clock
-// bias in metres). Satellite states are evaluated at the transmission time
-// t - pr/c; geometric range includes the earth-rotation (Sagnac) term as
-// in RTKLIB's geodist(); optional Klobuchar ionosphere correction and
-// broadcast TGD are applied per satellite.
+// bias in metres). Satellite states are re-evaluated at the refined signal
+// transmission epoch on every iteration; geometric range includes the
+// earth-rotation (Sagnac) term as in RTKLIB's geodist(); optional Klobuchar
+// ionosphere correction and broadcast TGD are applied per satellite.
 
 ///|
 pub(all) struct SatObs {
@@ -34,10 +34,8 @@ pub(all) struct SppResult {
 
 ///|
 priv struct SppSat {
-  xs : Double
-  ys : Double
-  zs : Double
-  clk : Double
+  eph : Ephemeris
+  tgd : Double
   pr : Double
 }
 
@@ -52,12 +50,34 @@ fn find_eph(ephs : Array[Ephemeris], prn : Int) -> Ephemeris? {
 }
 
 ///|
+fn has_seen_prn(seen : Array[Int], prn : Int) -> Bool {
+  for p in seen {
+    if p == prn {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn orbit_pos_bad(x : Double, y : Double, z : Double) -> Bool {
+  x.is_nan() || y.is_nan() || z.is_nan() ||
+  x.is_inf() || y.is_inf() || z.is_inf() ||
+  (x == 0.0 && y == 0.0 && z == 0.0)
+}
+
+///|
 /// Solve for (x, y, z, receiver clock) from pseudorange observations.
 ///
-/// `t` is the reception time in BDT seconds (same base as `Ephemeris::toe`).
-/// `iono` optionally applies the ICD Klobuchar model; `min_el` is the
-/// elevation mask (rad). Returns None with fewer than 4 usable satellites
-/// or a singular geometry.
+/// `t` is the true BDT reception time in the same base as `Ephemeris::toe`
+/// (SOW, or absolute BDT seconds which normalise modulo week). Raw
+/// pseudoranges follow PR = rho + c*(b_rx - b_sv) + I, so transmit time is
+/// refined on every iteration as `t - PR/c + b_rx - b_sv` and satellite
+/// position/clock are recomputed there. Duplicate `prn` entries in `obs` are
+/// deduplicated (first kept) and non-finite observations are skipped.
+/// Returns None with fewer than 4 distinct usable satellites, non-finite
+/// inputs, singular geometry, non-convergence or non-finite residuals.
+/// Outlier/RMS acceptance thresholds are left to the caller (`rms` field).
 pub fn solve_spp(
   obs : Array[SatObs],
   ephs : Array[Ephemeris],
@@ -65,19 +85,32 @@ pub fn solve_spp(
   iono : IonoModel?,
   min_el : Double,
 ) -> SppResult? {
+  if t.is_nan() || t.is_inf() || min_el.is_nan() {
+    return None
+  }
   let preps : Array[SppSat] = []
+  let clk_est : Array[Double] = []
+  let seen : Array[Int] = []
   for o in obs {
+    if o.pr.is_nan() || o.pr.is_inf() || o.tgd.is_nan() || o.tgd.is_inf() {
+      continue
+    }
+    if has_seen_prn(seen, o.prn) {
+      continue
+    }
     match find_eph(ephs, o.prn) {
       None => ()
       Some(e) => {
-        let st = satellite_state(e, t - o.pr / c_light)
-        preps.push({
-          xs: st.x,
-          ys: st.y,
-          zs: st.z,
-          clk: st.clock_bias - o.tgd,
-          pr: o.pr,
-        })
+        if !(e.a > 0.0) || e.a.is_inf() {
+          continue
+        }
+        let st0 = satellite_state(e, t - o.pr / c_light)
+        if orbit_pos_bad(st0.x, st0.y, st0.z) {
+          continue
+        }
+        preps.push({ eph: e, tgd: o.tgd, pr: o.pr })
+        clk_est.push(st0.clock_bias - o.tgd)
+        seen.push(o.prn)
       }
     }
   }
@@ -98,17 +131,25 @@ pub fn solve_spp(
     }
     let rhs : Array[Double] = [0.0, 0.0, 0.0, 0.0]
     let mut used = 0
-    for s in preps {
-      let dx = s.xs - x
-      let dy = s.ys - y
-      let dz = s.zs - z
-      let rho = (dx * dx + dy * dy + dz * dz).sqrt()
+    for i, s in preps {
+      // Ionospheric group delay in light-time units is ~1e-8 s (<0.1 mm orbit
+      // shift), so refine transmit epoch with clock biases and omit I/c here.
+      let t_tx = t - s.pr / c_light + bc / c_light - clk_est[i]
+      let st = satellite_state(s.eph, t_tx)
+      let xs = st.x
+      let ys = st.y
+      let zs = st.z
+      if orbit_pos_bad(xs, ys, zs) {
+        continue
+      }
+      let clk = st.clock_bias - s.tgd
+      clk_est[i] = clk
       let mut iono_m = 0.0
       // The mask and ionosphere need a meaningful position; skip them on
       // the first linearisation from the Earth's centre.
       if iter > 0 {
-        let la = look_angle({ x: s.xs, y: s.ys, z: s.zs }, g)
-        if la.el < min_el {
+        let la = look_angle({ x: xs, y: ys, z: zs }, g)
+        if !(la.el >= min_el) {
           continue
         }
         match iono {
@@ -118,9 +159,16 @@ pub fn solve_spp(
           None => ()
         }
       }
-      let sagnac = omge_bds * (s.xs * y - s.ys * x) / c_light
+      let dx = xs - x
+      let dy = ys - y
+      let dz = zs - z
+      let rho = (dx * dx + dy * dy + dz * dz).sqrt()
+      if !(rho > 0.0) || rho.is_inf() {
+        continue
+      }
+      let sagnac = omge_bds * (xs * y - ys * x) / c_light
       let rho_s = rho + sagnac
-      let pc = s.pr + c_light * s.clk - iono_m
+      let pc = s.pr + c_light * clk - iono_m
       let omc = pc - rho_s - bc
       let h0 = -dx / rho
       let h1 = -dy / rho
@@ -176,19 +224,22 @@ pub fn solve_spp(
   if !converged {
     return None
   }
-  // Post-fit residuals at the final position.
+  // Post-fit residuals at the final position and clock, using transmit-time
+  // states refined with the converged clock estimates.
   let g = ecef_to_geodetic({ x, y, z })
   let mut used = 0
   let mut sq = 0.0
-  for s in preps {
-    let dx = s.xs - x
-    let dy = s.ys - y
-    let dz = s.zs - z
-    let rho = (dx * dx + dy * dy + dz * dz).sqrt()
-    let la = look_angle({ x: s.xs, y: s.ys, z: s.zs }, g)
-    if la.el < min_el {
+  for i, s in preps {
+    let t_tx = t - s.pr / c_light + bc / c_light - clk_est[i]
+    let st = satellite_state(s.eph, t_tx)
+    if orbit_pos_bad(st.x, st.y, st.z) {
       continue
     }
+    let la = look_angle({ x: st.x, y: st.y, z: st.z }, g)
+    if !(la.el >= min_el) {
+      continue
+    }
+    let clk = st.clock_bias - s.tgd
     let mut iono_m = 0.0
     match iono {
       Some(m) => {
@@ -196,12 +247,24 @@ pub fn solve_spp(
       }
       None => ()
     }
-    let sagnac = omge_bds * (s.xs * y - s.ys * x) / c_light
-    let omc = s.pr + c_light * s.clk - iono_m - (rho + sagnac) - bc
+    let dx = st.x - x
+    let dy = st.y - y
+    let dz = st.z - z
+    let rho = (dx * dx + dy * dy + dz * dz).sqrt()
+    if !(rho > 0.0) || rho.is_inf() {
+      continue
+    }
+    let sagnac = omge_bds * (st.x * y - st.y * x) / c_light
+    let omc = s.pr + c_light * clk - iono_m - (rho + sagnac) - bc
     sq = sq + omc * omc
     used = used + 1
   }
   if used < 4 {
+    return None
+  }
+  let rms = (sq / used.to_double()).sqrt()
+  if rms.is_nan() || rms.is_inf() || x.is_nan() || y.is_nan() || z.is_nan() ||
+    bc.is_nan() || x.is_inf() || y.is_inf() || z.is_inf() || bc.is_inf() {
     return None
   }
   Some({
@@ -214,6 +277,6 @@ pub fn solve_spp(
     clock_bias: bc / c_light,
     iterations: iter,
     used,
-    rms: (sq / used.to_double()).sqrt(),
+    rms,
   })
 }

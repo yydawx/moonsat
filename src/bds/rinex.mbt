@@ -67,11 +67,12 @@ pub(all) struct RinexNav {
   eph : Ephemeris
   /// SV user range accuracy in metres (RINEX field, not the 4-bit URAI).
   ura : Double
-  /// True when the RINEX SV health flag is zero.
+  /// True when BDS `SatH1` is zero (healthy).
   healthy : Bool
   tgd1 : Double
   tgd2 : Double
   aode : Int
+  /// BDS AODC (age of data clock, line 8 field 2). Named `iodc` historically.
   iodc : Int
 }
 
@@ -112,7 +113,24 @@ fn rnx_parse_f(s : StringView) -> Result[Double, RinexError] {
   try @string.parse_double(t) catch {
     _ => Err(BadNumber("\{t}"))
   } noraise {
-    v => Ok(v)
+    v =>
+      if v.is_nan() || v.is_inf() {
+        Err(BadNumber("\{t}"))
+      } else {
+        Ok(v)
+      }
+  }
+}
+
+///|
+fn days_in_month(y : Int, m : Int) -> Int {
+  if m == 4 || m == 6 || m == 9 || m == 11 {
+    30
+  } else if m == 2 {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+    if leap { 29 } else { 28 }
+  } else {
+    31
   }
 }
 
@@ -180,6 +198,9 @@ pub fn parse_rinex_nav(text : String) -> Result[Array[RinexNav], RinexError] {
     } noraise {
       v => v
     }
+    if prn < 1 || prn > 63 {
+      return Err(BadRecord("BDS PRN out of range 1..63: \{prn}"))
+    }
     let y = match rnx_parse_i(rnx_slice(l, 4, 8)) {
       Err(e) => return Err(e)
       Ok(v) => v
@@ -204,14 +225,16 @@ pub fn parse_rinex_nav(text : String) -> Result[Array[RinexNav], RinexError] {
       Err(e) => return Err(e)
       Ok(v) => v
     }
-    // ensure the next 7 lines are continuation lines (blank or leading space)
+    if y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1 ||
+      d > days_in_month(y, mo) || hh < 0 || hh > 23 || mm < 0 || mm > 59 ||
+      ss < 0 || ss > 60 {
+      return Err(BadRecord("invalid BDT epoch fields on line \{i + 1}"))
+    }
+    // RINEX orbit continuation lines start with 4X (4 blank columns 1..4),
+    // regardless of which GNSS letter follows (G/R/E/S/C/J/I/...).
     for k in 1..<8 {
       let nl = lines[i + k]
-      if nl.has_prefix("G") ||
-        nl.has_prefix("R") ||
-        nl.has_prefix("E") ||
-        nl.has_prefix("S") ||
-        nl.has_prefix("C") {
+      if rnx_slice(nl, 0, 4).trim().length() > 0 {
         return Err(BadRecord("expected continuation line for C\{prn}"))
       }
     }
@@ -223,8 +246,12 @@ pub fn parse_rinex_nav(text : String) -> Result[Array[RinexNav], RinexError] {
       }
     }
     let sqrt_a = v[10]
-    if sqrt_a <= 0.0 {
+    // sqrt_a > 2500 m^0.5 => a > 6.25e6 m (above Earth surface, rejects NaN too).
+    if !(sqrt_a > 2500.0) || sqrt_a.is_inf() {
       return Err(BadSemiMajorAxis(prn))
+    }
+    if !(v[8] >= 0.0 && v[8] < 1.0) {
+      return Err(BadRecord("eccentricity out of range for C\{prn}"))
     }
     let (week, sow_clock) = civil_to_bdt(y, mo, d, hh, mm, ss)
     let eph : Ephemeris = {
@@ -273,10 +300,9 @@ fn header_iono_vals(l : StringView) -> Array[Double]? {
   let vals : Array[Double] = []
   for i in 0..<4 {
     let s = rnx_slice(l, 5 + 12 * i, 17 + 12 * i).trim()
-    let x = try @string.parse_double(s.replace_all(old="D", new="E")) catch {
-      _ => return None
-    } noraise {
-      v => v
+    let x = match rnx_parse_f(s) {
+      Ok(v) => v
+      Err(_) => return None
     }
     vals.push(x)
   }
@@ -297,10 +323,13 @@ fn non_zero_iono(l : StringView) -> Array[Double]? {
 
 ///|
 /// Read BDSA/BDSB Klobuchar coefficients from the RINEX header (physical
-/// units, compatible with `IonoModel`). Prefers an alpha/beta pair carrying
-/// the same signal/PRN tag (e.g. "W 02") so alpha and beta belong to the same
-/// broadcast set, skips all-zero placeholder lines, and falls back to the
-/// first valid BDSA/BDSB pair when tags are absent.
+/// units, compatible with `IonoModel`). Pairs alpha and beta lines by the
+/// RINEX trailing tag (Time Mark + SV ID, e.g. "W 02"), skips all-zero and
+/// non-finite lines, and only falls back to an untagged alpha + untagged beta
+/// pair when tags are absent. Explicitly mismatched non-empty tags (e.g.
+/// "W 02" alpha with "M 05" beta) return None rather than mixing sets.
+/// Note: with multiple time-mark groups present, the first matching pair is
+/// returned and Time Mark / SV ID selection by epoch is left to the caller.
 pub fn parse_rinex_iono(text : String) -> IonoModel? {
   let alphas : Array[(String, Array[Double])] = []
   let betas : Array[(String, Array[Double])] = []
@@ -339,8 +368,30 @@ pub fn parse_rinex_iono(text : String) -> IonoModel? {
       break
     }
   }
-  let a = if ai >= 0 { alphas[ai].1 } else { alphas[0].1 }
-  let b = if bi >= 0 { betas[bi].1 } else { betas[0].1 }
+  if ai < 0 {
+    // Only fall back when tags are absent on both sides.
+    let mut ua = -1
+    let mut ub = -1
+    for i, a in alphas {
+      if a.0.length() == 0 {
+        ua = i
+        break
+      }
+    }
+    for j, b in betas {
+      if b.0.length() == 0 {
+        ub = j
+        break
+      }
+    }
+    if ua < 0 || ub < 0 {
+      return None
+    }
+    ai = ua
+    bi = ub
+  }
+  let a = alphas[ai].1
+  let b = betas[bi].1
   Some({
     alpha0: a[0],
     alpha1: a[1],
@@ -355,7 +406,8 @@ pub fn parse_rinex_iono(text : String) -> IonoModel? {
 
 ///|
 /// Pick, for each PRN, the record whose clock epoch `week*604800 + toc` is
-/// closest to `t_abs` (BDT seconds), deduplicating by PRN.
+/// closest to `t_abs` (absolute BDT seconds, not SOW), deduplicating by PRN.
+/// Does not filter `healthy` or ephemeris `toe` age; filter beforehand if needed.
 pub fn select_rinex_by_prn(recs : Array[RinexNav], t_abs : Double) -> Array[RinexNav] {
   let out : Array[RinexNav] = []
   let keys : Array[Int] = []
