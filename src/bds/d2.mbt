@@ -171,8 +171,8 @@ pub(all) struct D2Header {
 }
 
 ///|
-/// Decode a normalized D2 subframe header.
-pub fn decode_d2_header(bits : BitVec) -> Result[D2Header, D1Error] {
+/// Extract a D2 subframe header from an already-normalized subframe.
+fn decode_d2_header_norm(bits : BitVec) -> Result[D2Header, D1Error] {
   if bits.length() != subframe_bits {
     return Err(BadLength(bits.length()))
   }
@@ -189,7 +189,21 @@ pub fn decode_d2_header(bits : BitVec) -> Result[D2Header, D1Error] {
     5 => bits.get_unsigned(p_d2_pnum5).to_int()
     _ => 0
   }
-  Ok({ sf, page, sow: bits.get_unsigned(p_sow) })
+  let sow = bits.get_unsigned(p_sow)
+  if sow >= 604800L {
+    return Err(BadField("D2 SOW out of week range 0..604799: \{sow}"))
+  }
+  Ok({ sf, page, sow })
+}
+
+///|
+/// Decode a D2 subframe header directly from a raw on-air 300-bit subframe
+/// (BCH correction and de-interleaving applied internally).
+pub fn decode_d2_header(bits : BitVec) -> Result[D2Header, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_d2_header_norm(b)
+  }
 }
 
 ///|
@@ -274,7 +288,7 @@ pub fn decode_d2_sf1(pages : Array[BitVec], prn : Int) -> Result[D1Message, D1Er
       Err(e) => return Err(e)
       Ok(v) => v
     }
-    let hdr = match decode_d2_header(b) {
+    let hdr = match decode_d2_header_norm(b) {
       Err(e) => return Err(e)
       Ok(h) => h
     }
@@ -301,7 +315,7 @@ pub fn decode_d2_sf1(pages : Array[BitVec], prn : Int) -> Result[D1Message, D1Er
 /// pages 1..10 as one contiguous cycle (page step +1, SOW step +3 s) and
 /// emits a message once page 10 arrives. Any gap restarts the collection
 /// (a page 1 always starts a new cycle).
-pub(all) struct D2Assembler {
+pub struct D2Assembler {
   prn : Int
   pages : Array[BitVec]
   sow0 : Int64
@@ -321,7 +335,7 @@ pub fn D2Assembler::push(
     Err(_) => return (self, None)
     Ok(b) => b
   }
-  let hdr = match decode_d2_header(norm) {
+  let hdr = match decode_d2_header_norm(norm) {
     Err(_) => return (self, None)
     Ok(h) => h
   }

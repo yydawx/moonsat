@@ -1,7 +1,7 @@
 // Live decode card: imports the MoonBit library compiled to JS (web/moonsat.js).
 // All decoding, orbit computation and ground-track generation below run in
 // the browser — nothing here is precomputed.
-import { decodeJsonPrn, trackJsonPrn, sppJson } from "./moonsat.js";
+import { decodeJson, trackJson, sppJson } from "./moonsat.js";
 
 const $ = (id) => document.getElementById(id);
 const hexArea = $("liveHex");
@@ -47,7 +47,7 @@ function renderResult(r) {
 function decodeNow() {
   try {
     const prn = prnEl ? Number(prnEl.value) : 11;
-    const r = JSON.parse(decodeJsonPrn(hexArea.value.trim(), prn));
+    const r = JSON.parse(decodeJson(hexArea.value.trim(), prn));
     renderResult(r);
     return r;
   } catch (e) {
@@ -65,7 +65,7 @@ if (prnEl) prnEl.addEventListener("change", decodeNow);
 $("liveTrack").addEventListener("click", () => {
   try {
     const prn = prnEl ? Number(prnEl.value) : 11;
-    const r = JSON.parse(trackJsonPrn(hexArea.value.trim(), prn));
+    const r = JSON.parse(trackJson(hexArea.value.trim(), prn));
     if (!r.ok) {
       result.innerHTML = `<div class="live-error">轨迹失败：${r.error}</div>`;
       return;

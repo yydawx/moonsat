@@ -21,6 +21,7 @@ pub(all) enum D1Error {
   BadAlmanacPage(Int)
   BadUtcPage(Int)
   BadD2Page(Int)
+  BadField(String)
 }
 
 // --- constant field positions (normalized data-order position, length) -----
@@ -298,11 +299,9 @@ pub(all) struct SubframeHeader {
 }
 
 ///|
-///|
-/// Extract FraID and SOW from a NORMALIZED subframe (`normalize_subframe`
-/// output). Raw on-air frames must be normalized first (or use
-/// `decode_header_raw`); on-air bits give wrong SOW values here.
-pub fn decode_header(bits : BitVec) -> Result[SubframeHeader, D1Error] {
+/// Extract FraID and SOW from a NORMALIZED subframe (package-internal hot
+/// path). Also rejects SOW >= 604800 per ICD seconds-of-week range.
+fn decode_header_norm(bits : BitVec) -> Result[SubframeHeader, D1Error] {
   if bits.length() != subframe_bits {
     return Err(BadLength(bits.length()))
   }
@@ -313,7 +312,21 @@ pub fn decode_header(bits : BitVec) -> Result[SubframeHeader, D1Error] {
   if id < 1L || id > 5L {
     return Err(BadSubframeId(id.to_int()))
   }
-  Ok({ id: id.to_int(), sow: bits.get_unsigned(p_sow) })
+  let sow = bits.get_unsigned(p_sow)
+  if sow >= 604800L {
+    return Err(BadField("SOW out of week range 0..604799: \{sow}"))
+  }
+  Ok({ id: id.to_int(), sow })
+}
+
+///|
+/// Decode FraID and SOW from a raw on-air 300-bit D1 subframe (BCH correction
+/// and de-interleaving are applied internally, like all public frame decoders).
+pub fn decode_header(bits : BitVec) -> Result[SubframeHeader, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_header_norm(b)
+  }
 }
 
 ///|
@@ -349,11 +362,9 @@ pub(all) struct Sf1 {
 }
 
 ///|
-///|
-/// Extract SF1 fields from a NORMALIZED subframe (`normalize_subframe`
-/// output). For a raw on-air subframe use `decode_sf1_raw` instead.
-pub fn decode_sf1(bits : BitVec) -> Result[Sf1, D1Error] {
-  match decode_header(bits) {
+/// Extract SF1 fields from an already-normalized subframe (package-internal).
+fn decode_sf1_norm(bits : BitVec) -> Result[Sf1, D1Error] {
+  match decode_header_norm(bits) {
     Err(e) => Err(e)
     Ok(hdr) =>
       match check_id(hdr, 1) {
@@ -386,6 +397,15 @@ pub fn decode_sf1(bits : BitVec) -> Result[Sf1, D1Error] {
 }
 
 ///|
+/// Decode SF1 fields directly from a raw on-air 300-bit subframe.
+pub fn decode_sf1(bits : BitVec) -> Result[Sf1, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_sf1_norm(b)
+  }
+}
+
+///|
 pub(all) struct Sf2 {
   sow : Int64
   delta_n_raw : Int64
@@ -400,11 +420,9 @@ pub(all) struct Sf2 {
 }
 
 ///|
-///|
-/// Extract SF2 fields from a NORMALIZED subframe (`normalize_subframe`
-/// output). For a raw on-air subframe use `decode_sf2_raw` instead.
-pub fn decode_sf2(bits : BitVec) -> Result[Sf2, D1Error] {
-  match decode_header(bits) {
+/// Extract SF2 fields from an already-normalized subframe (package-internal).
+fn decode_sf2_norm(bits : BitVec) -> Result[Sf2, D1Error] {
+  match decode_header_norm(bits) {
     Err(e) => Err(e)
     Ok(hdr) =>
       match check_id(hdr, 2) {
@@ -427,6 +445,15 @@ pub fn decode_sf2(bits : BitVec) -> Result[Sf2, D1Error] {
 }
 
 ///|
+/// Decode SF2 fields directly from a raw on-air 300-bit subframe.
+pub fn decode_sf2(bits : BitVec) -> Result[Sf2, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_sf2_norm(b)
+  }
+}
+
+///|
 pub(all) struct Sf3 {
   sow : Int64
   toe_lo : Int64
@@ -440,11 +467,9 @@ pub(all) struct Sf3 {
 }
 
 ///|
-///|
-/// Extract SF3 fields from a NORMALIZED subframe (`normalize_subframe`
-/// output). For a raw on-air subframe use `decode_sf3_raw` instead.
-pub fn decode_sf3(bits : BitVec) -> Result[Sf3, D1Error] {
-  match decode_header(bits) {
+/// Extract SF3 fields from an already-normalized subframe (package-internal).
+fn decode_sf3_norm(bits : BitVec) -> Result[Sf3, D1Error] {
+  match decode_header_norm(bits) {
     Err(e) => Err(e)
     Ok(hdr) =>
       match check_id(hdr, 3) {
@@ -462,6 +487,15 @@ pub fn decode_sf3(bits : BitVec) -> Result[Sf3, D1Error] {
             omega_raw: bits.get_signed(p_omega),
           })
       }
+  }
+}
+
+///|
+/// Decode SF3 fields directly from a raw on-air 300-bit subframe.
+pub fn decode_sf3(bits : BitVec) -> Result[Sf3, D1Error] {
+  match normalize_subframe(bits) {
+    Err(e) => Err(e)
+    Ok(b) => decode_sf3_norm(b)
   }
 }
 
@@ -571,13 +605,13 @@ pub fn decode_d1(
           match normalize_subframe(sf3_bits) {
             Err(e) => Err(e)
             Ok(b3) =>
-              match decode_sf1(b1) {
+              match decode_sf1_norm(b1) {
                 Err(e) => Err(e)
                 Ok(sf1) =>
-                  match decode_sf2(b2) {
+                  match decode_sf2_norm(b2) {
                     Err(e) => Err(e)
                     Ok(sf2) =>
-                      match decode_sf3(b3) {
+                      match decode_sf3_norm(b3) {
                         Err(e) => Err(e)
                         Ok(sf3) => Ok(build_message(sf1, sf2, sf3, prn))
                       }
@@ -589,46 +623,10 @@ pub fn decode_d1(
 }
 
 ///|
-/// Decode `SubframeHeader` directly from a raw on-air 300-bit subframe.
-pub fn decode_header_raw(bits : BitVec) -> Result[SubframeHeader, D1Error] {
-  match normalize_subframe(bits) {
-    Err(e) => Err(e)
-    Ok(b) => decode_header(b)
-  }
-}
-
-///|
-/// Decode `Sf1` directly from a raw on-air 300-bit subframe.
-pub fn decode_sf1_raw(bits : BitVec) -> Result[Sf1, D1Error] {
-  match normalize_subframe(bits) {
-    Err(e) => Err(e)
-    Ok(b) => decode_sf1(b)
-  }
-}
-
-///|
-/// Decode `Sf2` directly from a raw on-air 300-bit subframe.
-pub fn decode_sf2_raw(bits : BitVec) -> Result[Sf2, D1Error] {
-  match normalize_subframe(bits) {
-    Err(e) => Err(e)
-    Ok(b) => decode_sf2(b)
-  }
-}
-
-///|
-/// Decode `Sf3` directly from a raw on-air 300-bit subframe.
-pub fn decode_sf3_raw(bits : BitVec) -> Result[Sf3, D1Error] {
-  match normalize_subframe(bits) {
-    Err(e) => Err(e)
-    Ok(b) => decode_sf3(b)
-  }
-}
-
-///|
 /// Scan a raw on-air bit stream for D1 subframes starting at the 11-bit
 /// preamble (11100010010) and return aligned raw 300-bit subframes. A preamble
-/// match is only accepted if the candidate 300-bit window also normalizes to
-/// a valid header (FraID 1..5 and SOW within the week); otherwise scanning
+/// match is only accepted if `decode_header` accepts the 300-bit candidate
+/// (BCH-normalizable, FraID 1..5, SOW within the week); otherwise scanning
 /// advances one bit so a false preamble in noise cannot skip a real frame.
 pub fn split_subframes(raw : BitVec) -> Array[BitVec] {
   let out : Array[BitVec] = []
@@ -646,13 +644,12 @@ pub fn split_subframes(raw : BitVec) -> Array[BitVec] {
       for j in 0..<subframe_bits {
         sf.set(j + 1, raw.get(i + j))
       }
-      match decode_header_raw(sf) {
-        Ok(h) =>
-          if h.sow >= 0L && h.sow < 604800L {
-            out.push(sf)
-            i = i + subframe_bits
-            accepted = true
-          }
+      match decode_header(sf) {
+        Ok(_) => {
+          out.push(sf)
+          i = i + subframe_bits
+          accepted = true
+        }
         Err(_) => ()
       }
     }
@@ -731,6 +728,7 @@ pub fn D1Error::to_text(self : D1Error) -> String {
     BadAlmanacPage(page) => "not an almanac page (page \{page})"
     BadUtcPage(page) => "not the UTC parameter page (page \{page})"
     BadD2Page(page) => "not a D2 subframe 1 navigation page (page \{page})"
+    BadField(msg) => msg
   }
 }
 

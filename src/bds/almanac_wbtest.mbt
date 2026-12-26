@@ -44,11 +44,7 @@ test "almanac roundtrip on subframe 4 and subframe 5 pages" {
   // satellite 12 -> subframe 4 page 12
   let a = sample_almanac(12)
   let bits = encode_almanac(a, 302400L)
-  let norm = match normalize_subframe(bits) {
-    Ok(v) => v
-    Err(_) => fail("almanac normalization failed")
-  }
-  let hdr = match decode_header(norm) {
+  let hdr = match decode_header(bits) {
     Ok(h) => h
     Err(_) => fail("almanac header invalid")
   }
@@ -65,11 +61,7 @@ test "almanac roundtrip on subframe 4 and subframe 5 pages" {
   // satellite 27 -> subframe 5 page 3
   let b = sample_almanac(27)
   let bits5 = encode_almanac(b, 302406L)
-  let norm5 = match normalize_subframe(bits5) {
-    Ok(v) => v
-    Err(_) => fail("almanac sf5 normalization failed")
-  }
-  let hdr5 = match decode_header(norm5) {
+  let hdr5 = match decode_header(bits5) {
     Ok(h) => h
     Err(_) => fail("almanac sf5 header invalid")
   }
@@ -170,7 +162,7 @@ test "extended almanac pages cover satellites 31 to 63" {
       Ok(v) => v
       Err(_) => fail("extended almanac normalization failed")
     }
-    let hdr = match decode_header(norm) {
+    let hdr = match decode_header(bits) {
       Ok(h) => h
       Err(_) => fail("extended almanac header invalid")
     }

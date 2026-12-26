@@ -20,7 +20,7 @@ mkdir -p build
     "$B/string/string.core" "$B/strconv/strconv.core" "$B/internal/strconv/strconv.core" \
     "$B/abort/abort.core" "$B/error/error.core" "$B/result/result.core" \
     -main yydawx/moonsat/webapi -target js -js-format esm \
-    -exported_functions decode_json:decodeJson,track_json:trackJson,decode_json_prn:decodeJsonPrn,track_json_prn:trackJsonPrn,spp_json:sppJson,set_rinex_text:setRinexText,scene_json:sceneJson,frame_series_json:frameSeriesJson \
+    -exported_functions decode_json:decodeJson,track_json:trackJson,spp_json:sppJson,set_rinex_text:setRinexText,scene_json:sceneJson,frame_series_json:frameSeriesJson \
     -o web/moonsat.js
 
 node scripts/smoke_web_bridge.mjs web/moonsat.js

@@ -154,7 +154,7 @@ pub fn solve_spp(
         }
         match iono {
           Some(m) => {
-            iono_m = c_light * iono_slant_delay(m, g.lat, g.lon, la.az, la.el, t)
+            iono_m = c_light * iono_slant_delay(m, lat=g.lat, lon=g.lon, az=la.az, el=la.el, t_sow=t)
           }
           None => ()
         }
@@ -243,7 +243,7 @@ pub fn solve_spp(
     let mut iono_m = 0.0
     match iono {
       Some(m) => {
-        iono_m = c_light * iono_slant_delay(m, g.lat, g.lon, la.az, la.el, t)
+        iono_m = c_light * iono_slant_delay(m, lat=g.lat, lon=g.lon, az=la.az, el=la.el, t_sow=t)
       }
       None => ()
     }

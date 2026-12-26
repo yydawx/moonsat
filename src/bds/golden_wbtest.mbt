@@ -124,10 +124,10 @@ test "fuzz: valid-preamble random payloads reach inner decoders" {
       match normalize_subframe(b) {
         Ok(nb) => {
           norm_ok = norm_ok + 1
-          ignore(decode_header(nb))
-          ignore(decode_sf1(nb))
-          ignore(decode_sf2(nb))
-          ignore(decode_sf3(nb))
+          ignore(decode_header_norm(nb))
+          ignore(decode_sf1_norm(nb))
+          ignore(decode_sf2_norm(nb))
+          ignore(decode_sf3_norm(nb))
           ignore(decode_almanac(b))
           ignore(decode_utc_params(b))
         }

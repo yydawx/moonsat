@@ -246,10 +246,10 @@ fn spec_segs_in(specs : Array[FieldSpec], name : String) -> Array[(Int, Int)] {
 }
 
 ///|
-test "raw subframe decoders normalize internally and field specs are isolated" {
+test "public subframe decoders take raw on-air frames and field specs are isolated" {
   let m = sample_d1()
   let (r1, r2, r3) = encode_d1(m)
-  match (decode_sf1_raw(r1), decode_sf2_raw(r2), decode_sf3_raw(r3), decode_header_raw(r1)) {
+  match (decode_sf1(r1), decode_sf2(r2), decode_sf3(r3), decode_header(r1)) {
     (Ok(d1), Ok(d2), Ok(d3), Ok(h)) => {
       assert_eq(d1.week, m.week)
       assert_eq(d1.sow, m.sow)

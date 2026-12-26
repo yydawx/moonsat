@@ -107,7 +107,7 @@ fn main {
       continue
     }
     let iono_m = @bds.c_light *
-      @bds.iono_slant_delay(model, truth_g.lat, truth_g.lon, la.az, la.el, t)
+      @bds.iono_slant_delay(model, lat=truth_g.lat, lon=truth_g.lon, az=la.az, el=la.el, t_sow=t)
     let pr = rho_exact + clock_m - @bds.c_light * b_sv + iono_m
     obs.push({ prn: e.prn, pr, tgd })
   }

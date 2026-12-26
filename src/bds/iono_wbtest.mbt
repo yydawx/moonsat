@@ -16,11 +16,11 @@ fn analytic_iono() -> IonoModel {
 test "iono slant delay matches ICD reference values" {
   let lat = deg(39.9042)
   let lon = deg(116.4074)
-  let d1 = iono_slant_delay(analytic_iono(), lat, lon, deg(45.0), deg(30.0), 302400.0)
+  let d1 = iono_slant_delay(analytic_iono(), lat=lat, lon=lon, az=deg(45.0), el=deg(30.0), t_sow=302400.0)
   if (d1 - 1.201838734950994e-08).abs() > 1.0e-17 {
     fail("reference vector 1 mismatch: \{d1}")
   }
-  let d2 = iono_slant_delay(analytic_iono(), lat, lon, deg(120.0), deg(70.0), 259200.0)
+  let d2 = iono_slant_delay(analytic_iono(), lat=lat, lon=lon, az=deg(120.0), el=deg(70.0), t_sow=259200.0)
   if (d2 - 7.163845274251192e-09).abs() > 1.0e-17 {
     fail("reference vector 2 mismatch: \{d2}")
   }
@@ -35,7 +35,7 @@ test "iono model clamps A2 and A4 per ICD" {
     alpha0: -1.0e-8, alpha1: 0.0, alpha2: 0.0, alpha3: 0.0,
     beta0: 100000.0, beta1: 0.0, beta2: 0.0, beta3: 0.0,
   }
-  let dn = iono_slant_delay(neg, lat, lon, deg(45.0), deg(30.0), 302400.0)
+  let dn = iono_slant_delay(neg, lat=lat, lon=lon, az=deg(45.0), el=deg(30.0), t_sow=302400.0)
   if (dn - 8.690940901669911e-09).abs() > 1.0e-17 {
     fail("A2 clamp mismatch: \{dn}")
   }
@@ -44,7 +44,7 @@ test "iono model clamps A2 and A4 per ICD" {
     alpha0: 1.0e-8, alpha1: 0.0, alpha2: 0.0, alpha3: 0.0,
     beta0: 1000.0, beta1: 0.0, beta2: 0.0, beta3: 0.0,
   }
-  let dl = iono_slant_delay(low, lat, lon, deg(45.0), deg(30.0), 302400.0)
+  let dl = iono_slant_delay(low, lat=lat, lon=lon, az=deg(45.0), el=deg(30.0), t_sow=302400.0)
   if (dl - 8.690940901669911e-09).abs() > 1.0e-17 {
     fail("A4 lower clamp mismatch: \{dl}")
   }
@@ -52,7 +52,7 @@ test "iono model clamps A2 and A4 per ICD" {
     alpha0: 1.0e-8, alpha1: 0.0, alpha2: 0.0, alpha3: 0.0,
     beta0: 300000.0, beta1: 0.0, beta2: 0.0, beta3: 0.0,
   }
-  let dh = iono_slant_delay(high, lat, lon, deg(45.0), deg(30.0), 302400.0)
+  let dh = iono_slant_delay(high, lat=lat, lon=lon, az=deg(45.0), el=deg(30.0), t_sow=302400.0)
   if (dh - 2.083146160188591e-08).abs() > 1.0e-17 {
     fail("A4 upper clamp mismatch: \{dh}")
   }
@@ -69,7 +69,7 @@ test "iono model scales D1 coefficients" {
     fail("beta3 scaling wrong: \{m.beta3}")
   }
   // physical sanity: delay is finite and positive for an arbitrary geometry
-  let d = iono_slant_delay(m, deg(30.0), deg(120.0), deg(10.0), deg(45.0), 100000.0)
+  let d = iono_slant_delay(m, lat=deg(30.0), lon=deg(120.0), az=deg(10.0), el=deg(45.0), t_sow=100000.0)
   if !(d > 0.0 && d < 1.0e-6) {
     fail("unexpected delay magnitude: \{d}")
   }

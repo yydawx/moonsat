@@ -38,13 +38,12 @@ pub(all) struct UtcParams {
 
 ///|
 /// Decode subframe 5 page 10 from a raw on-air 300-bit subframe (UTC parameters).
-/// Note `dn` is returned as raw 0..255; ICD valid range is 0..6 (callers needing
-/// strict range validation should check `p.dn` before conversion).
+/// Rejects DN outside ICD valid range 0..6 with `BadField`.
 pub fn decode_utc_params(bits : BitVec) -> Result[UtcParams, D1Error] {
   match normalize_subframe(bits) {
     Err(e) => Err(e)
     Ok(b) => {
-      let hdr = match decode_header(b) {
+      let hdr = match decode_header_norm(b) {
         Err(e) => return Err(e)
         Ok(h) => h
       }
@@ -52,13 +51,17 @@ pub fn decode_utc_params(bits : BitVec) -> Result[UtcParams, D1Error] {
       if hdr.id != 5 || page != 10 {
         return Err(BadUtcPage(page))
       }
+      let dn = b.get_unsigned(p_utc_dn).to_int()
+      if dn < 0 || dn > 6 {
+        return Err(BadField("DN out of ICD range 0..6: \{dn}"))
+      }
       Ok({
         a0: b.get_signed(p_utc_a0).to_double() * 9.313225746154785e-10,
         a1: b.get_signed(p_utc_a1).to_double() * 8.881784197001252e-16,
         dt_ls: b.get_signed(p_utc_dtls).to_int(),
         dt_lsf: b.get_signed(p_utc_dtlsf).to_int(),
         wn_lsf: b.get_unsigned(p_utc_wnlsf).to_int(),
-        dn: b.get_unsigned(p_utc_dn).to_int(),
+        dn,
       })
     }
   }

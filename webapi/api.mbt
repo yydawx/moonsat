@@ -4,7 +4,7 @@
 
 ///|
 fn finite(x : Double) -> Bool {
-  !x.is_nan() && !x.is_inf()
+  strict_num(x)
 }
 
 ///|
@@ -45,8 +45,8 @@ fn slice(bits : @bds.BitVec, start : Int, n : Int) -> @bds.BitVec {
 
 ///|
 fn decode_hex(hex : String, prn : Int) -> Result[@bds.D1Message, String] {
-  if prn < 1 || prn > 63 {
-    return Err("PRN out of range (1..63)")
+  if !strict_string(hex) || !strict_int_range(prn, 1, 63) {
+    return Err("hex must be string and PRN an integer in 1..63")
   }
   let bits = match @bds.BitVec::from_hex(hex) {
     Some(b) => b
@@ -69,7 +69,7 @@ fn decode_hex(hex : String, prn : Int) -> Result[@bds.D1Message, String] {
 ///|
 /// Decode a 900-bit D1 frame for an explicitly supplied PRN (D1 SF1-3 do not
 /// carry PRN; orbit model uses this PRN, e.g. 1..5 or 59..63 for GEO rotation).
-pub fn decode_json_prn(hex : String, prn : Int) -> String {
+pub fn decode_json(hex : String, prn : Int) -> String {
   let msg = match decode_hex(hex, prn) {
     Ok(m) => m
     Err(e) => return "{\"ok\":false,\"error\":\"" + e + "\"}"
@@ -106,15 +106,8 @@ pub fn decode_json_prn(hex : String, prn : Int) -> String {
 }
 
 ///|
-/// Decode a 900-bit D1 frame assuming PRN 11 (non-GEO orbit model). Kept for
-/// compatibility; prefer `decode_json_prn` when the satellite PRN is known.
-pub fn decode_json(hex : String) -> String {
-  decode_json_prn(hex, 11)
-}
-
-///|
 /// 24 h ground track (10 min steps) for a 900-bit D1 frame and explicit PRN.
-pub fn track_json_prn(hex : String, prn : Int) -> String {
+pub fn track_json(hex : String, prn : Int) -> String {
   let msg = match decode_hex(hex, prn) {
     Ok(m) => m
     Err(e) => return "{\"ok\":false,\"error\":\"" + e + "\"}"
@@ -132,12 +125,6 @@ pub fn track_json_prn(hex : String, prn : Int) -> String {
   }
   sb.write_string("]}")
   sb.to_string()
-}
-
-///|
-/// 24 h ground track assuming PRN 11 (compatibility wrapper).
-pub fn track_json(hex : String) -> String {
-  track_json_prn(hex, 11)
 }
 
 ///|
@@ -255,7 +242,7 @@ pub fn spp_json(
     }
     let la = @bds.look_angle({ x: xs_e, y: ys_e, z: zs_e }, origin)
     let iono_m = match iono_model {
-      Some(m) => @bds.c_light * @bds.iono_slant_delay(m, origin.lat, origin.lon, la.az, la.el, sow)
+      Some(m) => @bds.c_light * @bds.iono_slant_delay(m, lat=origin.lat, lon=origin.lon, az=la.az, el=la.el, t_sow=sow)
       None => 0.0
     }
     let mut pr = rho_exact + clock_m - @bds.c_light * b_sv + iono_m
@@ -325,6 +312,9 @@ fn active_iono() -> @bds.IonoModel? {
 /// by PRN (keeping the record with the latest clock epoch `week*604800 + toc`).
 /// Returns the number of unique PRNs, or -1 on failure (keeping previous set).
 pub fn set_rinex_text(text : String) -> Int {
+  if !strict_string(text) {
+    return -1
+  }
   match @bds.parse_rinex_nav(text) {
     Err(_) => -1
     Ok(rs) => {
@@ -383,7 +373,8 @@ pub fn scene_json(
   if !finite(t_sow) || t_sow < 0.0 || t_sow >= 604800.0 ||
     !valid_lat_lon(obs_lat, obs_lon) || !finite(mask_deg) ||
     mask_deg < -90.0 || mask_deg > 90.0 || !finite(trail_span) ||
-    trail_span < 0.0 || trail_span > 604800.0 {
+    trail_span < 0.0 || trail_span > 604800.0 ||
+    !strict_int_range(trail_n, 0, 1000000) {
     return "{\"ok\":false,\"error\":\"sceneJson 参数超出范围或非有限数值\"}"
   }
   let obs : @bds.Geodetic = {

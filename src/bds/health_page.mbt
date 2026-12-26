@@ -64,7 +64,7 @@ pub fn decode_almanac_health(bits : BitVec) -> Result[HealthPage, D1Error] {
   match normalize_subframe(bits) {
     Err(e) => Err(e)
     Ok(b) => {
-      let hdr = match decode_header(b) {
+      let hdr = match decode_header_norm(b) {
         Err(e) => return Err(e)
         Ok(h) => h
       }

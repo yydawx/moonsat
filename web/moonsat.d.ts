@@ -20,12 +20,8 @@ export function sppJson(lat_deg: MoonBit.Double,
                         mask_deg: MoonBit.Double,
                         noise_m: MoonBit.Double): MoonBit.String;
 
-export function trackJson(hex: MoonBit.String): MoonBit.String;
+export function trackJson(hex: MoonBit.String,
+                          prn: MoonBit.Int): MoonBit.String;
 
-export function trackJsonPrn(hex: MoonBit.String,
-                             prn: MoonBit.Int): MoonBit.String;
-
-export function decodeJson(hex: MoonBit.String): MoonBit.String;
-
-export function decodeJsonPrn(hex: MoonBit.String,
-                              prn: MoonBit.Int): MoonBit.String;
+export function decodeJson(hex: MoonBit.String,
+                           prn: MoonBit.Int): MoonBit.String;

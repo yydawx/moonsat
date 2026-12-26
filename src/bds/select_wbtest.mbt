@@ -73,21 +73,21 @@ test "selector can exclude unhealthy satellites" {
     fail("unhealthy frame lost its ephemeris fields")
   }
   let t = bdt_seconds(900, 567000.0) // closer to bad (568000) than good (560000)
-  match select_ephemeris_ex([base, bad], t, 7200.0, false) {
+  match select_ephemeris_ex([base, bad], t, 7200.0) {
     Some(m) =>
       if m.toe_raw != 71000L {
-        fail("healthy filter off should keep the closest message")
+        fail("default healthy_only=false should keep the closest message")
       }
     None => fail("no selection with filter off")
   }
-  match select_ephemeris_ex([base, bad], t, 7200.0, true) {
+  match select_ephemeris_ex([base, bad], t, 7200.0, healthy_only=true) {
     Some(m) =>
       if m.toe_raw != 70000L {
         fail("healthy filter on picked an unhealthy message")
       }
     None => fail("no healthy selection")
   }
-  match select_ephemeris_ex([bad], t, 7200.0, true) {
+  match select_ephemeris_ex([bad], t, 7200.0, healthy_only=true) {
     Some(_) => fail("unhealthy-only set selected a message")
     None => ()
   }

@@ -1,4 +1,23 @@
 ///|
+test "public decode_d2_header takes raw frames and rejects SOW >= week" {
+  let src = sample_d1()
+  let pg = encode_d2_sf1_page(src, 3, 126L)
+  match decode_d2_header(pg) {
+    Ok(h) => {
+      assert_eq(h.sf, 1)
+      assert_eq(h.page, 3)
+      assert_eq(h.sow, 126L)
+    }
+    Err(e) => fail("decode_d2_header failed on raw encoded page: \{e.to_text()}")
+  }
+  let pg_bad = encode_d2_sf1_page(src, 1, 604800L)
+  match decode_d2_header(pg_bad) {
+    Err(BadField(_)) => ()
+    _ => fail("decode_d2_header accepted SOW=604800 without BadField")
+  }
+}
+
+///|
 fn d2_cycle(msg : D1Message, sow0 : Int64) -> Array[BitVec] {
   let pages : Array[BitVec] = []
   for p in 1..=10 {

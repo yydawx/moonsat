@@ -14,11 +14,11 @@ pub let c_light : Double = 299792458.0
 
 ///|
 /// sin(-5 deg), used by the BDS GEO special rotation (ICD / RTKLIB).
-pub let sin_5 : Double = -0.0871557427476582
+let sin_5 : Double = -0.0871557427476582
 
 ///|
 /// cos(-5 deg), used by the BDS GEO special rotation (ICD / RTKLIB).
-pub let cos_5 : Double = 0.9961946980917456
+let cos_5 : Double = 0.9961946980917456
 
 ///|
 pub let rtol_kepler : Double = 1.0e-12

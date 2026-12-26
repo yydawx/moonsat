@@ -72,8 +72,8 @@ pub(all) struct RinexNav {
   tgd1 : Double
   tgd2 : Double
   aode : Int
-  /// BDS AODC (age of data clock, line 8 field 2). Named `iodc` historically.
-  iodc : Int
+  /// BDS AODC (age of data clock, line 8 field 2, ICD table 5-6).
+  aodc : Int
 }
 
 ///|
@@ -288,7 +288,7 @@ pub fn parse_rinex_nav(text : String) -> Result[Array[RinexNav], RinexError] {
       tgd1: v[25],
       tgd2: v[26],
       aode: v[3].to_int(),
-      iodc: v[28].to_int(),
+      aodc: v[28].to_int(),
     })
     i = i + 8
   }
@@ -405,27 +405,40 @@ pub fn parse_rinex_iono(text : String) -> IonoModel? {
 }
 
 ///|
-/// Pick, for each PRN, the record whose clock epoch `week*604800 + toc` is
-/// closest to `t_abs` (absolute BDT seconds, not SOW), deduplicating by PRN.
-/// Does not filter `healthy` or ephemeris `toe` age; filter beforehand if needed.
-pub fn select_rinex_by_prn(recs : Array[RinexNav], t_abs : Double) -> Array[RinexNav] {
+/// Absolute BDT time of a record's `toe`, anchored near its clock epoch via
+/// half-week wrap so adjacent-week toe values resolve to the right week.
+fn rinex_toe_abs(r : RinexNav) -> Double {
+  bdt_seconds(r.week, r.toc) + wrap_tk(r.eph.toe - r.toc)
+}
+
+///|
+/// Pick, for each PRN, the healthy-eligible record whose `toe` is closest to
+/// `t_abs` (absolute BDT seconds) after half-week modulo normalisation,
+/// deduplicating by PRN. `healthy_only~` defaults to `false`; when true,
+/// records with `SatH1 != 0` are skipped. Ephemeris age limits are left to
+/// the caller.
+pub fn select_rinex_by_prn(
+  recs : Array[RinexNav],
+  t_abs : Double,
+  healthy_only~ : Bool = false,
+) -> Array[RinexNav] {
   let out : Array[RinexNav] = []
-  let keys : Array[Int] = []
   for r in recs {
+    if healthy_only && !r.healthy {
+      continue
+    }
     let mut found = -1
-    for j, k in keys {
-      if k == r.prn {
+    for j, old in out {
+      if old.prn == r.prn {
         found = j
         break
       }
     }
     if found < 0 {
-      keys.push(r.prn)
       out.push(r)
     } else {
-      let old = out[found]
-      let d_old = (bdt_seconds(old.week, old.toc) - t_abs).abs()
-      let d_new = (bdt_seconds(r.week, r.toc) - t_abs).abs()
+      let d_old = wrap_tk(t_abs - rinex_toe_abs(out[found])).abs()
+      let d_new = wrap_tk(t_abs - rinex_toe_abs(r)).abs()
       if d_new < d_old {
         out[found] = r
       }

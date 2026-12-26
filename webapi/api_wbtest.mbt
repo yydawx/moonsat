@@ -68,21 +68,22 @@ test "webapi live scene and series JSON expose real positions and meta" {
 }
 
 ///|
-test "webapi decodeJsonPrn/trackJsonPrn handle explicit PRN and legacy decodeJson" {
+test "webapi decode_json/track_json take explicit PRN for GEO and non-GEO models" {
   let hex = bridge_sample_hex()
-  let d_geo = decode_json_prn(hex, 1)
+  let d_geo = decode_json(hex, 1)
   assert_true(d_geo.has_prefix("{\"ok\":true"))
   assert_true(d_geo.contains("\"prn\":1"))
   assert_true(d_geo.contains("\"orbitClass\":\"GEO\""))
-  let d_legacy = decode_json(hex)
-  assert_eq(d_legacy, decode_json_prn(hex, 11))
-  assert_true(d_legacy.contains("\"prn\":11"))
-  assert_true(!decode_json_prn(hex, 0).has_prefix("{\"ok\":true"))
-  assert_true(!decode_json("zz").has_prefix("{\"ok\":true"))
-  let t_geo = track_json_prn(hex, 1)
+  let d_meo = decode_json(hex, 11)
+  assert_true(d_meo.contains("\"prn\":11"))
+  assert_true(d_meo != d_geo)
+  assert_true(!decode_json(hex, 0).has_prefix("{\"ok\":true"))
+  assert_true(!decode_json(hex, 64).has_prefix("{\"ok\":true"))
+  assert_true(!decode_json("zz", 11).has_prefix("{\"ok\":true"))
+  let t_geo = track_json(hex, 1)
   assert_true(t_geo.has_prefix("{\"ok\":true"))
   assert_true(t_geo.contains("\"prn\":1"))
-  assert_true(track_json(hex) == track_json_prn(hex, 11))
+  assert_true(track_json(hex, 11) != t_geo)
 }
 
 ///|
@@ -94,6 +95,7 @@ test "webapi bridges reject NaN/Inf inputs with ok:false" {
   assert_true(spp_json(39.9, 116.4, nan_v, 10.0, 0.0).has_prefix("{\"ok\":false"))
   assert_true(spp_json(39.9, 116.4, 432000.0, 10.0, inf_v).has_prefix("{\"ok\":false"))
   assert_true(scene_json(nan_v, 39.9, 116.4, 3600.0, 4, 5.0).has_prefix("{\"ok\":false"))
+  assert_true(scene_json(432000.0, 39.9, 116.4, 3600.0, -1, 5.0).has_prefix("{\"ok\":false"))
   assert_true(scene_json(432000.0, nan_v, 116.4, 3600.0, 4, 5.0).has_prefix("{\"ok\":false"))
   assert_true(frame_series_json(nan_v, 39.9, 116.4, 5.0).has_prefix("{\"ok\":false"))
   // Out-of-range trail_n and trail_span are clamped/rejected safely.

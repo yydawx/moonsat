@@ -2,7 +2,7 @@
 // mirroring how the BDS ICD numbers navigation-message bits.
 
 ///|
-pub(all) struct BitVec {
+pub struct BitVec {
   bits : FixedArray[Bool]
 }
 
@@ -43,7 +43,7 @@ pub fn BitVec::get_unsigned(self : BitVec, segs : Array[(Int, Int)]) -> Int64 {
 
 ///|
 /// Total number of information bits addressed by `segs`.
-pub fn segs_len(segs : Array[(Int, Int)]) -> Int {
+fn segs_len(segs : Array[(Int, Int)]) -> Int {
   let mut n = 0
   for seg in segs {
     n = n + seg.1

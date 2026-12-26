@@ -38,7 +38,7 @@ fn main {
   println("records: \{recs.length()} BDS satellites (GEO \{n_geo}, IGSO \{n_igso}, MEO \{n_meo})")
   match @bds.parse_rinex_iono(text) {
     Some(m) => {
-      let slant = @bds.iono_slant_delay(m, @bds.deg(39.9042), @bds.deg(116.4074), @bds.deg(90.0), @bds.deg(30.0), 432000.0) * @bds.c_light
+      let slant = @bds.iono_slant_delay(m, lat=@bds.deg(39.9042), lon=@bds.deg(116.4074), az=@bds.deg(90.0), el=@bds.deg(30.0), t_sow=432000.0) * @bds.c_light
       println("Klobuchar (BDSA/BDSB): alpha0=\{m.alpha0} beta0=\{m.beta0} -> slant delay @ Beijing el=30 deg = \{f(slant, 2)} m")
     }
     None => println("no BDSA/BDSB header pair")

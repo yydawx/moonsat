@@ -5,13 +5,13 @@
 /// Select the message whose ephemeris reference time (toe) is closest to
 /// `t_abs` (absolute BDT seconds), provided the time difference is within
 /// `max_age` seconds. Returns None when the set is empty or all messages
-/// are too old/far. With `healthy_only`, messages flagged unhealthy by
-/// SatH1 are skipped.
+/// are too old/far. With `healthy_only=true`, messages flagged unhealthy by
+/// SatH1 are skipped (default `false`).
 pub fn select_ephemeris_ex(
   msgs : Array[D1Message],
   t_abs : Double,
   max_age : Double,
-  healthy_only : Bool,
+  healthy_only~ : Bool = false,
 ) -> D1Message? {
   let mut best : D1Message? = None
   let mut best_dt = max_age
@@ -39,5 +39,5 @@ pub fn select_ephemeris(
   t_abs : Double,
   max_age : Double,
 ) -> D1Message? {
-  select_ephemeris_ex(msgs, t_abs, max_age, false)
+  select_ephemeris_ex(msgs, t_abs, max_age)
 }

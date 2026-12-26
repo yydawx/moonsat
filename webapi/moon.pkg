@@ -2,3 +2,10 @@ import {
   "moonbitlang/core/math",
   "yydawx/moonsat/src/bds" @bds,
 }
+
+options(
+  targets: {
+    "boundary_js.mbt": [ "js" ],
+    "boundary_pure.mbt": [ "native", "llvm", "wasm", "wasm-gc" ],
+  },
+)

@@ -81,7 +81,7 @@ test "RINEX real header Klobuchar coefficients produce plausible delays" {
   assert_true((m.alpha0 - 2.2352e-8).abs() < 1.0e-20)
   assert_true((m.beta0 - 96256.0).abs() < 1.0e-6)
   let obs : Geodetic = { lat: deg(39.9042), lon: deg(116.4074), height: 50.0 }
-  let d = iono_slant_delay(m, obs.lat, obs.lon, deg(90.0), deg(30.0), 432000.0)
+  let d = iono_slant_delay(m, lat=obs.lat, lon=obs.lon, az=deg(90.0), el=deg(30.0), t_sow=432000.0)
   // Slant delay in seconds: 1e-9..2e-7 s corresponds to ~0.3..60 m path delay.
   assert_true(d > 1.0e-9 && d < 2.0e-7)
 }
@@ -121,12 +121,12 @@ test "RINEX field semantics and select_rinex_by_prn deduplication" {
     }
   }
   assert_true(found_igso)
-  // duplicate PRN with two epochs: closest to query time wins
-  let r_old = { ..r1, week: 1093, toc: 1000.0 }
-  let r_new = { ..r1, week: 1093, toc: 50000.0 }
+  // duplicate PRN with two epochs: closest toe to query time wins
+  let r_old = { ..r1, week: 1093, toc: 1000.0, eph: { ..r1.eph, toe: 1000.0, toes: 1000.0 } }
+  let r_new = { ..r1, week: 1093, toc: 50000.0, eph: { ..r1.eph, toe: 50000.0, toes: 50000.0 } }
   let picked = select_rinex_by_prn([r_old, r_new], bdt_seconds(1093, 49500.0))
   assert_eq(picked.length(), 1)
-  assert_true(picked[0].toc == 50000.0)
+  assert_true(picked[0].eph.toe == 50000.0)
 }
 
 ///|
@@ -249,7 +249,56 @@ test "RINEX parser keeps toc from clock epoch distinct from toe" {
   assert_eq(rs[0].toc, 435600.0)
   assert_eq(rs[0].eph.toc, 435600.0)
   assert_eq(rs[0].eph.toe, 432000.0)
-  assert_eq(rs[0].iodc, 3) // AODC from line 8 field 2
+  assert_eq(rs[0].aodc, 3) // AODC from line 8 field 2
+}
+
+///|
+test "select_rinex_by_prn uses toe distance, cross-week wrap and healthy_only" {
+  let recs = parse_rinex_nav(sample_rinex_text()).unwrap()
+  let r1 = recs[0]
+  // rA has toc closer to query but older/farther toe; rB has fresher/closer toe.
+  let r_a : RinexNav = {
+    ..r1,
+    week: 1093,
+    toc: 2450.0,
+    healthy: false,
+    eph: { ..r1.eph, toe: 1000.0, toes: 1000.0 },
+  }
+  let r_b : RinexNav = {
+    ..r1,
+    week: 1093,
+    toc: 2800.0,
+    healthy: true,
+    eph: { ..r1.eph, toe: 2400.0, toes: 2400.0 },
+  }
+  let t = bdt_seconds(1093, 2500.0)
+  let p_def = select_rinex_by_prn([r_a, r_b], t)
+  assert_eq(p_def.length(), 1)
+  assert_true(p_def[0].eph.toe == 2400.0) // toe 2400 closer to 2500 than toe 1000
+  let p_healthy = select_rinex_by_prn([r_a], t, healthy_only=true)
+  assert_eq(p_healthy.length(), 0)
+  let p_both_h = select_rinex_by_prn([r_a, r_b], t, healthy_only=true)
+  assert_eq(p_both_h.length(), 1)
+  // Cross-week toe resolution: clock at week 1094 SOW 5, toe SOW 604700 (prev week end).
+  let cross : RinexNav = {
+    ..r1,
+    week: 1094,
+    toc: 5.0,
+    healthy: true,
+    eph: { ..r1.eph, toe: 604700.0, toes: 604700.0 },
+  }
+  assert_true((rinex_toe_abs(cross) - bdt_seconds(1093, 604700.0)).abs() < 1.0e-6)
+  let r_far : RinexNav = {
+    ..r1,
+    week: 1093,
+    toc: 5000.0,
+    healthy: true,
+    eph: { ..r1.eph, toe: 5000.0, toes: 5000.0 },
+  }
+  let t_cross = bdt_seconds(1093, 604750.0) // 50 s after cross's toe (prev-week SOW 604700)
+  let pc = select_rinex_by_prn([r_far, cross], t_cross)
+  assert_eq(pc.length(), 1)
+  assert_true(pc[0].week == 1094 && pc[0].eph.toe == 604700.0)
 }
 
 ///|

@@ -124,3 +124,22 @@ test "UTC leap insertion window crossing Saturday midnight into next week" {
   let bad : UtcParams = { ..p, dn: 255 }
   assert_eq(encode_utc_params(bad, 302400L).length(), 0)
 }
+
+///|
+test "decoder rejects BCH-valid out-of-range DN and SOW with BadField" {
+  let p = sample_utc()
+  let norm = normalize_subframe(encode_utc_params(p, 302400L)).unwrap()
+  norm.set_unsigned(p_utc_dn, 255L)
+  seal_subframe(norm) // norm now holds raw on-air sealed frame
+  match decode_utc_params(norm) {
+    Err(BadField(_)) => ()
+    _ => fail("decode_utc_params accepted DN=255 without BadField")
+  }
+  let sn = normalize_subframe(encode_sf1(sample_d1())).unwrap()
+  sn.set_unsigned(p_sow, 604800L)
+  seal_subframe(sn)
+  match decode_header(sn) {
+    Err(BadField(_)) => ()
+    _ => fail("decode_header accepted SOW=604800 without BadField")
+  }
+}

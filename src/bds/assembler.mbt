@@ -5,7 +5,7 @@
 // optional completed message, so no mutable state is shared.
 
 ///|
-pub(all) struct D1Assembler {
+pub struct D1Assembler {
   prn : Int
   sf1 : Sf1?
   sf2 : Sf2?
@@ -40,26 +40,26 @@ pub fn D1Assembler::push(
     Err(_) => return (self, None)
     Ok(b) => b
   }
-  let hdr = match decode_header(norm) {
+  let hdr = match decode_header_norm(norm) {
     Err(_) => return (self, None)
     Ok(h) => h
   }
-  if hdr.sow < 0L || hdr.sow >= 604800L || hdr.sow % 6L != 0L {
+  if hdr.sow % 6L != 0L {
     return (self, None)
   }
   let candidate = match hdr.id {
     1 =>
-      match decode_sf1(norm) {
+      match decode_sf1_norm(norm) {
         Err(_) => return (self, None)
         Ok(v) => { prn: self.prn, sf1: Some(v), sf2: self.sf2, sf3: self.sf3 }
       }
     2 =>
-      match decode_sf2(norm) {
+      match decode_sf2_norm(norm) {
         Err(_) => return (self, None)
         Ok(v) => { prn: self.prn, sf1: self.sf1, sf2: Some(v), sf3: self.sf3 }
       }
     3 =>
-      match decode_sf3(norm) {
+      match decode_sf3_norm(norm) {
         Err(_) => return (self, None)
         Ok(v) => { prn: self.prn, sf1: self.sf1, sf2: self.sf2, sf3: Some(v) }
       }

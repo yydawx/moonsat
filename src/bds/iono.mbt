@@ -35,15 +35,16 @@ pub fn IonoModel::from_d1(msg : D1Message) -> IonoModel {
 ///|
 /// B1I ionospheric delay along the receiver-to-satellite path (seconds).
 ///
-/// `lat`/`lon`: user geodetic latitude/longitude (rad); `az`/`el`: satellite
-/// azimuth/elevation (rad); `t_sow`: reception time as BDT seconds of week.
+/// Labeled arguments prevent swapping consecutive angle/time Doubles:
+/// `lat`/`lon` user geodetic latitude/longitude (rad); `az`/`el` satellite
+/// azimuth/elevation (rad); `t_sow` reception time as BDT seconds of week.
 pub fn iono_slant_delay(
   model : IonoModel,
-  lat : Double,
-  lon : Double,
-  az : Double,
-  el : Double,
-  t_sow : Double,
+  lat~ : Double,
+  lon~ : Double,
+  az~ : Double,
+  el~ : Double,
+  t_sow~ : Double,
 ) -> Double {
   let ratio = 6378000.0 / (6378000.0 + 375000.0) * @math.cos(el)
   let psi = dpi / 2.0 - el - @math.asin(ratio)
