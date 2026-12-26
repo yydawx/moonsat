@@ -49,13 +49,13 @@ jobs:
       - name: Generated tests in sync with committed CSVs
         run: python3 scripts/check_fixtures_sync.py
 
+      - name: Smoke-test committed browser bridge
+        if: runner.os == 'Linux'
+        run: node scripts/smoke_web_bridge.mjs web/moonsat.js
+
       - name: Build browser bridge (MoonBit -> ESM)
         if: runner.os == 'Linux'
         run: ./scripts/build_web_bridge.sh
-
-      - name: Committed browser bridge in sync
-        if: runner.os == 'Linux'
-        run: git diff --exit-code -- web/moonsat.js
 
       - name: JS backend tests (core + webapi)
         if: runner.os == 'Linux'

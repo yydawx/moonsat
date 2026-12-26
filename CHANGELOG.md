@@ -141,8 +141,10 @@ release (public `src/bds` function signatures and enum variants unchanged).
     (previously saved `rinex_expected_head.csv` but never compared it).
   - New `scripts/check_fixtures_sync.py` byte-compares committed generated
     `*_wbtest.mbt` against committed CSVs before `conformance.sh` overwrites
-    them; CI also checks `git diff --exit-code -- web/moonsat.js` after bridge
-    build, runs `moon test --target js` for `src/bds` and `webapi`, and runs the
+    them; CI behaviorally smoke-tests both the committed bridge bundle (before
+    rebuild) and a freshly rebuilt bundle via `scripts/smoke_web_bridge.mjs`
+    (avoiding cross-environment stdlib `.core` byte differences), runs
+    `moon test --target js` for `src/bds` and `webapi`, and runs the
     new 11 offline Python unit tests (`scripts/test_fetch_nrt_bds.py`).
   - Fixed fuzz-lite test that degenerated to a single `1010...` frame rejected
     at preamble (LCG odd multiplier+increment with `& 1`): replaced with 63-bit
