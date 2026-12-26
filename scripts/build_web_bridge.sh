@@ -20,7 +20,7 @@ mkdir -p build
     "$B/string/string.core" "$B/strconv/strconv.core" "$B/internal/strconv/strconv.core" \
     "$B/abort/abort.core" "$B/error/error.core" "$B/result/result.core" \
     -main yydawx/moonsat/webapi -target js -js-format esm \
-    -exported_functions decode_json:decodeJson,track_json:trackJson,spp_json:sppJson \
+    -exported_functions decode_json:decodeJson,track_json:trackJson,spp_json:sppJson,set_rinex_text:setRinexText,scene_json:sceneJson,frame_series_json:frameSeriesJson \
     -o web/moonsat.js
 
 node - "$(pwd)/web/moonsat.js" <<'JS'
@@ -36,5 +36,10 @@ const s = JSON.parse(m.sppJson(39.9042, 116.4074, 432000, 10, 0));
 if (!s.ok || !s.iono || s.iono.err3d > 0.05) throw new Error('spp failed: ' + JSON.stringify(s));
 if (!s.noIono || s.noIono.err3d < 1.0) throw new Error('noIono baseline implausible: ' + JSON.stringify(s.noIono));
 if (s.iono.errH > 0.05 || s.iono.errV > 0.05) throw new Error('spp ENU components inconsistent with err3d: ' + JSON.stringify(s.iono));
-console.log(`web/moonsat.js OK: a=${r.a} m, x=${r.x}, track=${t.track.length} pts, spp err=${s.iono.err3d} m vs no-iono ${s.noIono.err3d} m`);
+if (m.setRinexText('garbage') !== -1) throw new Error('setRinexText accepted garbage');
+const sc = JSON.parse(m.sceneJson(432000, 39.9042, 116.4074, 3600, 12, 5));
+if (!sc.ok || sc.sats.length !== 37 || sc.dop.gdop == null) throw new Error('sceneJson failed: ' + JSON.stringify(sc.dop));
+const fs2 = JSON.parse(m.frameSeriesJson(432000, 39.9042, 116.4074, 5));
+if (!fs2.ok || fs2.tracks.length !== 37 || fs2.dop.length !== 145 || fs2.meta.week !== 1093) throw new Error('frameSeriesJson failed');
+console.log(`web/moonsat.js OK: a=${r.a} m, x=${r.x}, track=${t.track.length} pts, spp err=${s.iono.err3d} m vs no-iono ${s.noIono.err3d} m, scene sats=${sc.sats.length} gdop=${sc.dop.gdop}`);
 JS

@@ -21,31 +21,42 @@
         <span class="chip ghost">ICD B1I 3.0</span>
         <span class="chip ghost">真实 IGS BRDC 星历</span>
         <span class="chip ghost">RTKLIB 真实数据 Δ1.3e-7 m</span>
-        <span class="chip ghost" id="testChip">71 tests · CI</span>
+        <span class="chip ghost" id="testChip">72 tests · CI</span>
       </div>
     </div>
     <div class="clock-card">
-      <div class="clock-label">仿真时刻（BDT 周内秒）</div>
-      <div class="clock-time" id="clock">--:--</div>
+      <div class="clock-top"><span class="clock-label">显示时刻（BDT）</span><span class="mode-pill" id="clockMode">自动播放 300×</span></div>
+      <div class="clock-time" id="clock">--:--:--</div>
       <div class="clock-sub" id="clockSub">--</div>
       <div class="controls">
-        <button id="play" class="btn primary" aria-label="播放/暂停">▶ 播放</button>
-        <input id="slider" class="slider" type="range" min="0" max="144" step="1" value="72" />
+        <button id="play" class="btn primary" aria-label="播放/暂停">⏸ 暂停</button>
+        <input id="slider" class="slider" type="range" min="0" max="144" step="1" value="0" />
       </div>
+      <div class="clock-extra">
+        <select id="speed" class="select" aria-label="播放倍率">
+          <option value="1">1× 实时跟随此刻</option>
+          <option value="60">60× 加速</option>
+          <option value="300" selected>300× 加速（默认）</option>
+          <option value="900">900× 加速</option>
+        </select>
+        <button id="nowBtn" class="btn ghost-btn small-btn">回到此刻</button>
+      </div>
+      <div class="data-time-box" id="dataTimeBox">星历数据时间加载中…</div>
     </div>
   </header>
 
   <section class="grid">
     <article class="card wide">
       <div class="card-head">
-        <h2>星下点轨迹 <span class="tag">24 h · 真实北斗 37 星（IGS BRDC）</span></h2>
+        <h2>星下点轨迹 <span class="tag" id="mapTag">实时轨道 · MoonBit 现场计算</span></h2>
         <div class="legend" id="planeLegend"></div>
       </div>
       <div class="canvas-wrap map-wrap">
         <canvas id="map"></canvas>
         <div class="tooltip" id="mapTip"></div>
       </div>
-      <p class="hint">橙 = GEO 定点，深蓝 = IGSO「8」字轨迹，浅蓝 = MEO 星座；悬停查看 PRN、轨道类型与实时高度，亮线为近 3 小时拖尾。</p>
+      <div class="time-note" id="mapTimeNote">数据时间标注加载中…</div>
+        <p class="hint">橙 = GEO、深蓝 = IGSO「8」字、浅蓝 = MEO；亮带为近 1 小时拖尾（由 MoonBit 按当前显示时刻逐点计算），浅色细线为当日参考轨迹。</p>
     </article>
 
     <article class="card">
@@ -74,7 +85,7 @@
 
     <article class="card">
       <div class="card-head">
-        <h2>实时单点定位 SPP <span class="tag">浏览器内 MoonBit 解算</span></h2>
+        <h2>实时单点定位 SPP <span class="tag" id="sppTimeTag">浏览器内 MoonBit 解算</span></h2>
         <span class="live-status" id="sppStatus">待解算</span>
       </div>
       <div class="spp-controls">
@@ -162,6 +173,7 @@
 </main>
 
 <script src="data.js"></script>
+<script src="brdc_meta.js"></script>
 <script src="app.js"></script>
 <script type="module" src="live.js"></script>
 </body>

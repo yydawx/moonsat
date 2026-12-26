@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.10.1
+
+- Near-real-time constellation in the browser demo:
+  - `scripts/fetch_nrt_bds.py` merges BDS records across stations from BKG's
+    IGS `nrt` hourly feed (`_CN` and `_MN` hourly RINEX files), keeps the
+    record with the latest clock epoch per PRN, filters out stale ephemerides
+    (`|toe - now| <= 6 h`, accommodating BDS GEO's 4-6 h ephemeris cadence)
+    and broken/all-zero ionosphere header lines, and writes same-origin
+    `web/brdc_latest.rnx` plus `web/brdc_meta.js`. Pinned offline test
+    fixtures (`testdata/`, `sample_rinex_text`) are unchanged.
+  - `webapi` live functions: `set_rinex_text` (swaps the active constellation
+    source and caches parsed records + Klobuchar model), `scene_json` (exact
+    MoonBit orbit positions, altitudes, look angles, 1 h trails and DOP at
+    any time), and `frame_series_json` (24 h reference tracks, sky arcs and
+    DOP series + ephemeris `week`/`toe`/`toc` metadata). `spp_json` now uses
+    the active ephemeris set.
+  - Web demo auto-plays on open from the current BDT time (default 300x
+    time-lapse so satellites visibly move), with a 1x "follow real time"
+    mode, 60x/900x speeds, pause and a "back to now" button. Map, sky plot,
+    visibility and current DOP are computed live by MoonBit at the displayed
+    SOW; explicit BDT display-time and ephemeris data-time labels (`toe`
+    range, latest `toc`, fetch timestamp) are shown on the clock card and
+    above the map. The SPP card refreshes once per second and labels its
+    own solve time.
+  - GitHub Pages workflow runs hourly (`cron "20 * * * *"`) and on
+    `workflow_dispatch`, refreshing `brdc_latest.rnx` before deploying
+    (`--allow-stale` keeps the committed copy if upstream is unreachable),
+    without committing data churn to git.
+- 72 tests.
+
 ## 0.10.0
 
 - `rinex.mbt`: RINEX 3.x NAV reader for BDS (`C` records, 8-line records with

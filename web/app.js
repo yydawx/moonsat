@@ -1,33 +1,44 @@
-/* moonsat web demo — data precomputed by MoonBit (web/data.js). */
+/* moonsat web demo — live MoonBit computation in the browser for the map,
+   sky plot and DOP; D1 frame layout data comes from web/data.js. */
 "use strict";
 
 const D = window.MOONSAT;
-const N = D.meta.n;
-const STEP = D.meta.step;
-const T0 = D.meta.t0;
-const OBS = { lat: D.meta.lat, lon: D.meta.lon };
+const OBS = { lat: 39.9042, lon: 116.4074 };
 const PLANES = ["#f5a04b", "#4368d9", "#66a9ea"];
-const PLANE_NAMES = ["GEO", "IGSO", "MEO"];
-const PLANE_LABELS = ["GEO 定点", "IGSO 8 字", "MEO 中圆"];
-const SATS = D.sats.map((s) => ({
-  prn: s[0],
-  plane: s[1],
-  lat: s[2],
-  lon: s[3],
-  az: s[4],
-  el: s[5],
-  h: s[6],
-  cls: s[7],
-}));
+const GROUP_CLS = ["GEO", "IGSO", "MEO"];
+const GROUP_LABELS = ["GEO 定点", "IGSO 8 字", "MEO 中圆"];
+const N = 145;
+const STEP = 600;
 
-let pos = 72; // fractional frame cursor for smooth playback
-let idx = 72; // integer frame index for lookups
-let playing = false;
+// BDT civil epoch 2006-01-01 00:00:00; BDT - UTC = 4 s (no leap seconds in BDT).
+const BDT_EPOCH_MS = Date.UTC(2006, 0, 1, 0, 0, 0);
+const BDT_MINUS_UTC = 4.0;
+
+function realBdtSec() {
+  return (Date.now() - BDT_EPOCH_MS) / 1000 + BDT_MINUS_UTC;
+}
+
+function fmtBdt(absSec, withSec = true) {
+  const iso = new Date(BDT_EPOCH_MS + absSec * 1000).toISOString();
+  return (withSec ? iso.slice(0, 19) : iso.slice(0, 16)).replace("T", " ");
+}
+
+let simBdt = realBdtSec();
+let dayStartAbs = Math.floor(simBdt / 86400) * 86400;
+let playing = true;   // auto-play on open
+let speed = 300;      // default accelerated playback so motion is visible at once
 let mask = 5;
-let pinnedField = null;
+
+let bridge = null;
+let series = null;    // reference curves & DOP curve for the displayed day
+let seriesKey = "";
+let curSats = [];
+let curDop = { nvis: 0, gdop: null, hdop: null, vdop: null };
 let liveTrack = null;
 let sppStation = null;
-let dopSeries = [];
+let pinnedField = null;
+let lastLegendSig = "";
+let lastChipSig = "";
 
 const $ = (id) => document.getElementById(id);
 const mapCanvas = $("map");
@@ -36,12 +47,8 @@ const sparkCanvas = $("spark");
 const mapTip = $("mapTip");
 
 const pad2 = (x) => String(x).padStart(2, "0");
-
-function timeLabel() {
-  const sow = T0 + idx * STEP;
-  const s = sow % 86400;
-  return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}`;
-}
+const sowNow = () => ((simBdt % 604800) + 604800) % 604800;
+const dayStartSow = () => ((dayStartAbs % 604800) + 604800) % 604800;
 
 function setupCanvas(canvas) {
   const dpr = window.devicePixelRatio || 1;
@@ -52,6 +59,84 @@ function setupCanvas(canvas) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, w, h };
+}
+
+function hexA(hex, alpha) {
+  const v = Math.round(alpha * 255).toString(16).padStart(2, "0");
+  return hex + v;
+}
+
+function rebuildSeries() {
+  if (!bridge) return;
+  series = JSON.parse(bridge.frameSeriesJson(dayStartSow(), OBS.lat, OBS.lon, mask));
+  seriesKey = `${dayStartSow()}:${mask}`;
+}
+
+function render() {
+  if (!bridge) return;
+  const key = `${dayStartSow()}:${mask}`;
+  if (!series || seriesKey !== key) rebuildSeries();
+
+  const sc = JSON.parse(bridge.sceneJson(sowNow(), OBS.lat, OBS.lon, 3600, 12, mask));
+  curDop = sc.dop;
+  curSats = sc.sats.map((s) => {
+    const tl = [];
+    const to = [];
+    for (let i = 0; i < s[7].length; i += 2) {
+      tl.push(s[7][i]);
+      to.push(s[7][i + 1]);
+    }
+    return { prn: s[0], group: s[1], cls: GROUP_CLS[s[1]], lat: s[2], lon: s[3], az: s[4], el: s[5], h: s[6], tlat: tl, tlon: to };
+  });
+
+  // clock + mode labels
+  const bdtStr = fmtBdt(simBdt, true);
+  $("clock").textContent = bdtStr.slice(11);
+  const wk = Math.floor(simBdt / 604800);
+  $("clockSub").textContent = `${bdtStr.slice(0, 10)} BDT · 第 ${wk} 周 · SOW ${Math.floor(sowNow())} s`;
+  const modeText = playing ? (speed === 1 ? "实时跟随 1×" : `自动播放 ${speed}×`) : "已暂停";
+  $("clockMode").textContent = modeText;
+  $("play").textContent = playing ? "⏸ 暂停" : "▶ 播放";
+  const frac = ((sowNow() - dayStartSow()) / 86400) * 144;
+  $("slider").value = String(Math.min(144, Math.max(0, Math.round(frac))));
+
+  // explicit data-time annotations
+  const meta = series ? series.meta : null;
+  if (meta) {
+    const toeMinAbs = meta.week * 604800 + meta.toeMin;
+    const toeMaxAbs = meta.week * 604800 + meta.toeMax;
+    const tocMaxAbs = meta.week * 604800 + meta.tocMax;
+    const toeRange = `${fmtBdt(toeMinAbs, false)} ~ ${fmtBdt(toeMaxAbs, false).slice(11)}`;
+    const tocLabel = fmtBdt(tocMaxAbs, false);
+    const bm = window.BRDC_META;
+    const fetchedLine = bm && bm.fetchedAtUtc
+      ? `星历抓取更新：${bm.fetchedAtUtc} UTC（BKG IGS nrt 合并）`
+      : `星历来源：内置真实样本（IGS BRDC）`;
+    $("dataTimeBox").innerHTML = `<b>星历数据时间</b>：toe ${toeRange}<br/>最新 toc ${tocLabel} BDT<br/>${fetchedLine}`;
+    $("mapTimeNote").innerHTML =
+      `<b>当前显示时刻</b>：${bdtStr} BDT（${modeText}）　·　<b>星历数据时间</b>：toe ${toeRange} BDT，最新 toc ${tocLabel} BDT`;
+  }
+
+  // legend counts
+  const counts = [0, 0, 0];
+  for (const s of curSats) counts[s.group]++;
+  const lsig = counts.join(",");
+  if (lsig !== lastLegendSig) {
+    lastLegendSig = lsig;
+    const el = $("planeLegend");
+    el.innerHTML = "";
+    PLANES.forEach((c, i) => {
+      const span = document.createElement("span");
+      span.innerHTML = `<i style="background:${c}"></i>${GROUP_CLS[i]} ${counts[i]}`;
+      el.appendChild(span);
+    });
+    $("mapTag").textContent = `共 ${curSats.length} 星（MoonBit 现场轨道）`;
+  }
+
+  drawMap();
+  drawSky();
+  drawSpark();
+  updateMetrics(bdtStr);
 }
 
 /* ---------------- ground track map ---------------- */
@@ -68,7 +153,6 @@ function drawMap() {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // graticule
   ctx.lineWidth = 1;
   for (let lon = -180; lon <= 180; lon += 30) {
     ctx.strokeStyle = lon === 0 ? "rgba(29,36,51,0.16)" : "rgba(29,36,51,0.06)";
@@ -85,13 +169,9 @@ function drawMap() {
     ctx.stroke();
   }
 
-  // city markers
   const cities = [
-    [39.9, 116.4, "北京"],
-    [31.2, 121.5, "上海"],
-    [23.1, 113.3, "广州"],
-    [29.7, 91.1, "拉萨"],
-    [43.8, 87.6, "乌鲁木齐"],
+    [39.9, 116.4, "北京"], [31.2, 121.5, "上海"], [23.1, 113.3, "广州"],
+    [29.7, 91.1, "拉萨"], [43.8, 87.6, "乌鲁木齐"],
   ];
   ctx.fillStyle = "rgba(29,36,51,0.38)";
   ctx.font = '10px "SF Mono", ui-monospace, monospace';
@@ -109,8 +189,6 @@ function drawMap() {
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(sx, sy, 6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
     ctx.moveTo(sx - 10, sy);
     ctx.lineTo(sx + 10, sy);
     ctx.moveTo(sx, sy - 10);
@@ -121,37 +199,57 @@ function drawMap() {
     ctx.fillText("SPP 观测站", sx + 10, sy - 8);
   }
 
-  // full-day tracks: highlight GEO and IGSO curves so the 8-shaped loops stand out
-  for (const s of SATS) {
-    const alpha = s.plane === 0 ? "70" : s.plane === 1 ? "55" : "20";
-    ctx.strokeStyle = PLANES[s.plane] + alpha;
-    ctx.lineWidth = s.plane === 2 ? 1.0 : 1.5;
-    strokeTrack(ctx, s, 0, N - 1, X, Y);
+  // reference 24 h ground tracks (precomputed by MoonBit for the displayed day)
+  if (series && series.tracks.length === curSats.length) {
+    for (let i = 0; i < curSats.length; i++) {
+      const tr = series.tracks[i];
+      const g = curSats[i].group;
+      ctx.strokeStyle = PLANES[g] + (g === 0 ? "45" : g === 1 ? "40" : "18");
+      ctx.lineWidth = g === 2 ? 1 : 1.3;
+      ctx.beginPath();
+      let pen = false;
+      let prevRefLon = 0;
+      for (let p = 0; p < tr.length; p += 2) {
+        const x = X(tr[p + 1]);
+        const y = Y(tr[p]);
+        if (!pen || Math.abs(tr[p + 1] - prevRefLon) > 180) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        pen = true;
+        prevRefLon = tr[p + 1];
+      }
+      ctx.stroke();
+    }
   }
 
-  // 3-hour fading trails + current dots
-  const K = 18;
-  for (const s of SATS) {
-    const from = Math.max(0, idx - K);
-    ctx.lineWidth = 1.8;
-    for (let i = from; i < idx; i++) {
-      const a = ((i - from) / K) * 0.85;
-      ctx.strokeStyle = hexA(PLANES[s.plane], a);
-      segment(ctx, s, i, i + 1, X, Y);
+  // live trails (computed by MoonBit for t - 1h .. t)
+  for (const s of curSats) {
+    const n = s.tlat.length;
+    if (n < 2) continue;
+    for (let j = 0; j < n - 1; j++) {
+      if (Math.abs(s.tlon[j + 1] - s.tlon[j]) > 180) continue;
+      ctx.strokeStyle = hexA(PLANES[s.group], 0.1 + 0.8 * (j / (n - 1)));
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(X(s.tlon[j]), Y(s.tlat[j]));
+      ctx.lineTo(X(s.tlon[j + 1]), Y(s.tlat[j + 1]));
+      ctx.stroke();
     }
-    const x = X(s.lon[idx]);
-    const y = Y(s.lat[idx]);
+  }
+
+  // current exact positions
+  for (const s of curSats) {
+    const x = X(s.lon);
+    const y = Y(s.lat);
     ctx.save();
-    ctx.shadowColor = PLANES[s.plane];
+    ctx.shadowColor = PLANES[s.group];
     ctx.shadowBlur = 9;
-    ctx.fillStyle = PLANES[s.plane];
+    ctx.fillStyle = PLANES[s.group];
     ctx.beginPath();
-    ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+    ctx.arc(x, y, s.group === 0 ? 4.6 : 3.7, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // live track decoded in the browser by MoonBit
   if (liveTrack) {
     ctx.strokeStyle = "rgba(255, 179, 92, 0.95)";
     ctx.lineWidth = 1.7;
@@ -160,86 +258,45 @@ function drawMap() {
     let pen = false;
     let prevLon = 0;
     for (const p of liveTrack) {
-      const lat = p[0];
-      const lon = p[1];
-      const x = X(lon);
-      const y = Y(lat);
-      if (!pen || Math.abs(lon - prevLon) > 180) {
+      const x = X(p[1]);
+      const y = Y(p[0]);
+      if (!pen || Math.abs(p[1] - prevLon) > 180) {
         ctx.moveTo(x, y);
         pen = true;
       } else {
         ctx.lineTo(x, y);
       }
-      prevLon = lon;
+      prevLon = p[1];
     }
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = "rgba(255, 179, 92, 0.95)";
+    ctx.fillStyle = "rgba(230, 138, 40, 0.95)";
     ctx.font = '10px "SF Mono", ui-monospace, monospace';
     ctx.fillText("D1 现场解码轨迹", 10, h - 24);
   }
 
   ctx.fillStyle = "rgba(29,36,51,0.42)";
   ctx.font = '11px "SF Mono", ui-monospace, monospace';
-  ctx.fillText("星下点 · 等经纬投影 · CGCS2000", 10, h - 10);
+  ctx.fillText("星下点 · 等经纬投影 · CGCS2000（MoonBit 按显示时刻实时计算）", 10, h - 10);
 }
 
-function strokeTrack(ctx, s, i0, i1, X, Y) {
-  ctx.beginPath();
-  let pen = false;
-  for (let i = i0; i <= i1; i++) {
-    const x = X(s.lon[i]);
-    const y = Y(s.lat[i]);
-    if (!pen) {
-      ctx.moveTo(x, y);
-      pen = true;
-    } else if (Math.abs(s.lon[i] - s.lon[i - 1]) > 180) {
-      ctx.moveTo(x, y);
-    } else {
-      ctx.lineTo(x, y);
-    }
-  }
-  ctx.stroke();
-}
-
-function segment(ctx, s, i0, i1, X, Y) {
-  if (Math.abs(s.lon[i1] - s.lon[i0]) > 180) return;
-  ctx.beginPath();
-  ctx.moveTo(X(s.lon[i0]), Y(s.lat[i0]));
-  ctx.lineTo(X(s.lon[i1]), Y(s.lat[i1]));
-  ctx.stroke();
-}
-
-function hexA(hex, alpha) {
-  const v = Math.round(alpha * 255)
-    .toString(16)
-    .padStart(2, "0");
-  return hex + v;
-}
-
-/* map hover */
 mapCanvas.addEventListener("mousemove", (ev) => {
   const rect = mapCanvas.getBoundingClientRect();
   const mx = ev.clientX - rect.left;
   const my = ev.clientY - rect.top;
   let best = null;
-  let bestD = 14;
-  for (const s of SATS) {
-    const x = ((s.lon[idx] + 180) / 360) * rect.width;
-    const y = ((90 - s.lat[idx]) / 180) * rect.height;
+  let bestD = 16;
+  for (const s of curSats) {
+    const x = ((s.lon + 180) / 360) * rect.width;
+    const y = ((90 - s.lat) / 180) * rect.height;
     const d = Math.hypot(mx - x, my - y);
-    if (d < bestD) {
-      bestD = d;
-      best = s;
-    }
+    if (d < bestD) { bestD = d; best = s; }
   }
   if (best) {
     mapTip.classList.add("on");
     mapTip.style.left = mx + "px";
     mapTip.style.top = my + "px";
-    mapTip.innerHTML = `C${String(best.prn).padStart(2, "0")} · ${best.cls}（${PLANE_LABELS[best.plane]}）<br>${best.lat[idx].toFixed(
-      2
-    )}°, ${best.lon[idx].toFixed(2)}° · 高度 ${best.h[idx].toFixed(1)} km`;
+    mapTip.innerHTML = `C${String(best.prn).padStart(2, "0")} · ${best.cls}<br>${best.lat.toFixed(2)}°, ${best.lon.toFixed(2)}° · 高度 ${best.h.toFixed(0)} km<br><small>${fmtBdt(simBdt)} BDT</small>`;
   } else {
     mapTip.classList.remove("on");
   }
@@ -261,7 +318,6 @@ function drawSky() {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // rings
   ctx.strokeStyle = "rgba(29,36,51,0.10)";
   ctx.lineWidth = 1;
   for (const el of [0, 30, 60]) {
@@ -275,12 +331,9 @@ function drawSky() {
       ctx.fillText(`${el}°`, cx + 3, cy - r - 3);
     }
   }
-  // cardinal spokes
   ctx.beginPath();
-  ctx.moveTo(cx - R, cy);
-  ctx.lineTo(cx + R, cy);
-  ctx.moveTo(cx, cy - R);
-  ctx.lineTo(cx, cy + R);
+  ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+  ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
   ctx.stroke();
   ctx.fillStyle = "rgba(29,36,51,0.45)";
   ctx.font = '10px "SF Mono", ui-monospace, monospace';
@@ -289,232 +342,133 @@ function drawSky() {
   ctx.fillText("E", cx + R + 6, cy + 3);
   ctx.fillText("W", cx - R - 14, cy + 3);
 
-  // mask ring
   if (mask > 0) {
     ctx.setLineDash([3, 5]);
-    ctx.strokeStyle = "rgba(245, 160, 75, 0.55)";
+    ctx.strokeStyle = "rgba(245, 160, 75, 0.65)";
     ctx.beginPath();
     ctx.arc(cx, cy, R * (1 - mask / 90), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }
 
-  // all-day arcs
-  for (const s of SATS) {
-    ctx.strokeStyle = PLANES[s.plane] + "30";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    let pen = false;
-    for (let i = 0; i < N; i++) {
-      if (s.el[i] < 0) {
-        pen = false;
-        continue;
+  // reference sky arcs for the day (computed by MoonBit)
+  if (series && series.sky.length === curSats.length) {
+    for (let i = 0; i < curSats.length; i++) {
+      const sk = series.sky[i];
+      ctx.strokeStyle = PLANES[curSats[i].group] + "24";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      let pen = false;
+      for (let j = 0; j < sk.length; j += 2) {
+        const az = sk[j];
+        const el = sk[j + 1];
+        if (el < 0) { pen = false; continue; }
+        const r = R * (1 - el / 90);
+        const a = (az * Math.PI) / 180;
+        const x = cx + r * Math.sin(a);
+        const y = cy - r * Math.cos(a);
+        if (!pen) { ctx.moveTo(x, y); pen = true; } else { ctx.lineTo(x, y); }
       }
-      const r = R * (1 - s.el[i] / 90);
-      const a = (s.az[i] * Math.PI) / 180;
-      const x = cx + r * Math.sin(a);
-      const y = cy - r * Math.cos(a);
-      if (!pen) {
-        ctx.moveTo(x, y);
-        pen = true;
-      } else {
-        ctx.lineTo(x, y);
-      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
 
-  // current positions above mask
-  const visible = SATS.filter((s) => s.el[idx] >= mask);
-  for (const s of visible) {
-    const r = R * (1 - s.el[idx] / 90);
-    const a = (s.az[idx] * Math.PI) / 180;
+  for (const s of curSats) {
+    if (s.el < mask) continue;
+    const r = R * (1 - s.el / 90);
+    const a = (s.az * Math.PI) / 180;
     const x = cx + r * Math.sin(a);
     const y = cy - r * Math.cos(a);
     ctx.save();
-    ctx.shadowColor = PLANES[s.plane];
+    ctx.shadowColor = PLANES[s.group];
     ctx.shadowBlur = 8;
-    ctx.fillStyle = PLANES[s.plane];
+    ctx.fillStyle = PLANES[s.group];
     ctx.beginPath();
-    ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+    ctx.arc(x, y, 3.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.fillStyle = "rgba(29,36,51,0.55)";
+    ctx.fillStyle = "rgba(29,36,51,0.6)";
     ctx.font = '9px "SF Mono", ui-monospace, monospace';
-    ctx.fillText(`P${s.prn}`, x + 5, y - 4);
+    ctx.fillText(`C${s.prn}`, x + 5, y - 4);
   }
 
-  ctx.fillStyle = "rgba(29,36,51,0.42)";
+  ctx.fillStyle = "rgba(29,36,51,0.45)";
   ctx.font = '10px "SF Mono", ui-monospace, monospace';
-  ctx.fillText(`天顶图 · 北京 39.9°N 116.4°E · ${timeLabel()}`, 8, h - 8);
+  ctx.fillText(`天顶图 · 北京 · ${fmtBdt(simBdt, false)} BDT`, 8, h - 8);
 }
 
 /* ---------------- metrics + sparkline ---------------- */
 
-function inv4Js(m) {
-  const a = new Array(32);
-  for (let i = 0; i < 4; i++) {
-    for (let j = 0; j < 4; j++) {
-      a[i * 8 + j] = m[i * 4 + j];
-      a[i * 8 + 4 + j] = i === j ? 1 : 0;
-    }
-  }
-  for (let col = 0; col < 4; col++) {
-    let piv = col;
-    let best = Math.abs(a[col * 8 + col]);
-    for (let r = col + 1; r < 4; r++) {
-      const v = Math.abs(a[r * 8 + col]);
-      if (v > best) { best = v; piv = r; }
-    }
-    if (best < 1e-12) return null;
-    if (piv !== col) {
-      for (let j = 0; j < 8; j++) {
-        const t = a[col * 8 + j];
-        a[col * 8 + j] = a[piv * 8 + j];
-        a[piv * 8 + j] = t;
-      }
-    }
-    const d = a[col * 8 + col];
-    for (let j = 0; j < 8; j++) a[col * 8 + j] /= d;
-    for (let r = 0; r < 4; r++) {
-      if (r !== col && a[r * 8 + col] !== 0) {
-        const f = a[r * 8 + col];
-        for (let j = 0; j < 8; j++) a[r * 8 + j] -= f * a[col * 8 + j];
-      }
-    }
-  }
-  const out = new Array(16);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) out[i * 4 + j] = a[i * 8 + 4 + j];
-  return out;
-}
-
-// Same normal matrix G^T G and mask rule as MoonBit dop() (ICD H rows in local ENU).
-function computeDopFrame(i, maskDeg) {
-  const rows = [];
-  for (const s of SATS) {
-    if (s.el[i] < maskDeg) continue;
-    const el = (s.el[i] * Math.PI) / 180;
-    const az = (s.az[i] * Math.PI) / 180;
-    const ue = Math.cos(el) * Math.sin(az);
-    const un = Math.cos(el) * Math.cos(az);
-    const uu = Math.sin(el);
-    rows.push(-ue, -un, -uu, 1);
-  }
-  const nvis = rows.length / 4;
-  const t = T0 + i * STEP;
-  if (nvis < 4) return [t, nvis, null, null, null];
-  const g = new Array(16).fill(0);
-  for (let k = 0; k < nvis; k++) {
-    for (let a = 0; a < 4; a++) {
-      for (let b = 0; b < 4; b++) g[a * 4 + b] += rows[k * 4 + a] * rows[k * 4 + b];
-    }
-  }
-  const q = inv4Js(g);
-  if (!q) return [t, nvis, null, null, null];
-  return [
-    t,
-    nvis,
-    Math.sqrt(q[0] + q[5] + q[10] + q[15]),
-    Math.sqrt(q[0] + q[5]),
-    Math.sqrt(q[10]),
-  ];
-}
-
-function recomputeDop() {
-  dopSeries = [];
-  for (let i = 0; i < N; i++) dopSeries.push(computeDopFrame(i, mask));
-}
-
-function currentDop() {
-  return dopSeries[idx];
-}
-
 function updateMetrics() {
-  const [t, nvis, gdop, hdop, vdop] = currentDop();
   const gdopEl = $("gdop");
-  if (gdop == null) {
+  if (curDop.gdop == null) {
     gdopEl.textContent = "--";
     gdopEl.style.color = "";
   } else {
-    gdopEl.textContent = gdop.toFixed(2);
-    gdopEl.style.color = gdop < 2 ? "#2f9e6a" : gdop < 5 ? "#d9822b" : "#d64545";
+    gdopEl.textContent = curDop.gdop.toFixed(2);
+    gdopEl.style.color = curDop.gdop < 2 ? "#2f9e6a" : curDop.gdop < 5 ? "#d9822b" : "#d64545";
   }
-  $("hdop").textContent = hdop == null ? "--" : hdop.toFixed(2);
-  $("vdop").textContent = vdop == null ? "--" : vdop.toFixed(2);
-  $("nvis").textContent = nvis;
+  $("hdop").textContent = curDop.hdop == null ? "--" : curDop.hdop.toFixed(2);
+  $("vdop").textContent = curDop.vdop == null ? "--" : curDop.vdop.toFixed(2);
+  $("nvis").textContent = curDop.nvis;
 
-  const visible = SATS.filter((s) => s.el[idx] >= mask).sort((a, b) => b.el[idx] - a.el[idx]);
-  const list = $("visList");
-  list.innerHTML = "";
-  for (const s of visible.slice(0, 6)) {
-    const chip = document.createElement("span");
-    chip.className = "chip ghost";
-    chip.style.borderLeft = `3px solid ${PLANES[s.plane]}`;
-    chip.textContent = `P${s.prn} ${s.el[idx].toFixed(0)}°`;
-    list.appendChild(chip);
-  }
-  if (visible.length === 0) {
-    list.innerHTML = '<span class="chip ghost">无可见卫星</span>';
+  const visible = curSats.filter((s) => s.el >= mask).sort((a, b) => b.el - a.el);
+  const sig = visible.slice(0, 6).map((s) => `${s.prn}:${Math.round(s.el)}`).join(",");
+  if (sig !== lastChipSig) {
+    lastChipSig = sig;
+    const list = $("visList");
+    list.innerHTML = "";
+    for (const s of visible.slice(0, 6)) {
+      const chip = document.createElement("span");
+      chip.className = "chip ghost";
+      chip.style.borderLeft = `3px solid ${PLANES[s.group]}`;
+      chip.textContent = `C${s.prn} ${s.el.toFixed(0)}°`;
+      list.appendChild(chip);
+    }
+    if (visible.length === 0) list.innerHTML = '<span class="chip ghost">无可见卫星</span>';
   }
 }
 
 function drawSpark() {
   const { ctx, w, h } = setupCanvas(sparkCanvas);
   ctx.clearRect(0, 0, w, h);
-  const vals = dopSeries.map((d) => d[2]);
-  let maxV = 6;
+  const vals = series ? series.dop.map((d) => d[2]) : [];
+  let maxV = 4;
   for (const v of vals) if (v != null && v > maxV) maxV = v;
   const X = (i) => (i / (N - 1)) * (w - 8) + 4;
   const Y = (v) => h - 6 - (v / maxV) * (h - 14);
 
-  // area
-  ctx.beginPath();
-  let pen = false;
-  for (let i = 0; i < N; i++) {
-    const v = vals[i];
-    if (v == null) {
-      pen = false;
-      continue;
+  if (vals.length) {
+    ctx.beginPath();
+    let pen = false;
+    for (let i = 0; i < vals.length; i++) {
+      const v = vals[i];
+      if (v == null) { pen = false; continue; }
+      const x = X(i);
+      const y = Y(v);
+      if (!pen) { ctx.moveTo(x, y); pen = true; } else { ctx.lineTo(x, y); }
     }
-    const x = X(i);
-    const y = Y(v);
-    if (!pen) {
-      ctx.moveTo(x, y);
-      pen = true;
-    } else {
-      ctx.lineTo(x, y);
-    }
+    ctx.strokeStyle = "rgba(79,124,247,0.85)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
   }
-  ctx.strokeStyle = "rgba(79,124,247,0.9)";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.lineTo(X(N - 1), h - 2);
-  ctx.lineTo(X(0), h - 2);
-  ctx.closePath();
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, "rgba(79,124,247,0.22)");
-  grad.addColorStop(1, "rgba(245,160,75,0.05)");
-  ctx.fillStyle = grad;
-  ctx.fill();
 
-  // cursor
-  const v = currentDop()[2];
-  ctx.strokeStyle = "rgba(29,36,51,0.28)";
-  ctx.lineWidth = 1;
+  const curX = X(((sowNow() - dayStartSow()) / 86400) * (N - 1));
+  ctx.strokeStyle = "rgba(29,36,51,0.3)";
   ctx.beginPath();
-  ctx.moveTo(X(idx), 2);
-  ctx.lineTo(X(idx), h - 2);
+  ctx.moveTo(curX, 2);
+  ctx.lineTo(curX, h - 2);
   ctx.stroke();
-  if (v != null) {
+  if (curDop.gdop != null) {
     ctx.fillStyle = "#f5a04b";
     ctx.beginPath();
-    ctx.arc(X(idx), Y(v), 3, 0, Math.PI * 2);
+    ctx.arc(curX, Y(curDop.gdop), 3.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.fillStyle = "rgba(29,36,51,0.4)";
+  ctx.fillStyle = "rgba(29,36,51,0.45)";
   ctx.font = '9px "SF Mono", ui-monospace, monospace';
-  ctx.fillText(`GDOP 24h · max ${maxV.toFixed(1)}`, 6, 10);
+  ctx.fillText(`GDOP 24h（截止 ${mask}° · max ${maxV.toFixed(1)}）`, 6, 10);
 }
 
 /* ---------------- D1 frame explorer ---------------- */
@@ -654,43 +608,38 @@ function buildInterleave() {
     </div>`;
 }
 
-/* ---------------- shared clock ---------------- */
 
-function render() {
-  $("clock").textContent = timeLabel();
-  $("clockSub").textContent = `SOW ${T0 + idx * STEP} · 第 ${idx + 1}/${N} 帧（10 min 步进）`;
-  $("slider").value = String(idx);
-  drawMap();
-  drawSky();
-  drawSpark();
-  updateMetrics();
-}
-
-// setInterval instead of requestAnimationFrame: keeps the clock moving even
-// when the tab is backgrounded (rAF is fully suspended in hidden tabs).
-setInterval(() => {
-  if (!playing) {
-    return;
-  }
-  pos = (pos + 0.05 * 6) % N; // 6 frames/s => full day in 24 s
-  idx = Math.floor(pos) % N;
-  render();
-}, 50);
+/* ---------------- clock controls ---------------- */
 
 $("play").addEventListener("click", () => {
   playing = !playing;
-  $("play").textContent = playing ? "⏸ 暂停" : "▶ 播放";
+  render();
+});
+
+$("speed").addEventListener("change", (ev) => {
+  speed = Number(ev.target.value);
+  if (speed === 1) {
+    simBdt = realBdtSec();
+    const nd = Math.floor(simBdt / 86400) * 86400;
+    if (nd !== dayStartAbs) dayStartAbs = nd;
+  }
+  render();
+});
+
+$("nowBtn").addEventListener("click", () => {
+  simBdt = realBdtSec();
+  dayStartAbs = Math.floor(simBdt / 86400) * 86400;
+  playing = true;
+  render();
 });
 
 $("slider").addEventListener("input", (ev) => {
-  pos = Number(ev.target.value);
-  idx = Math.floor(pos) % N;
+  simBdt = dayStartAbs + Number(ev.target.value) * STEP;
   render();
 });
 
 $("mask").addEventListener("change", (ev) => {
   mask = Number(ev.target.value);
-  recomputeDop();
   render();
 });
 
@@ -707,21 +656,56 @@ window.setSppStation = (lat, lon) => {
   drawMap();
 };
 
-window.getSimSow = () => T0 + idx * STEP;
-
-/* legend */
-(function buildLegend() {
-  const el = $("planeLegend");
-  const counts = [0, 0, 0];
-  for (const s of SATS) counts[s.plane]++;
-  PLANES.forEach((c, i) => {
-    const span = document.createElement("span");
-    span.innerHTML = `<i style="background:${c}"></i>${PLANE_NAMES[i]} ${counts[i]} 颗`;
-    el.appendChild(span);
-  });
-})();
+window.getSimSow = () => sowNow();
+window.getSimBdtLabel = () => fmtBdt(simBdt, true) + " BDT";
 
 buildFrameExplorer();
 buildInterleave();
-recomputeDop();
 render();
+
+// Load MoonBit -> JS bridge asynchronously and attach fresh near-real-time
+// RINEX if published next to the page.
+(async () => {
+  try {
+    const m = await import("./moonsat.js");
+    let n = 0;
+    if (typeof fetch === "function") {
+      try {
+        const resp = await fetch("./brdc_latest.rnx", { cache: "no-store" });
+        if (resp.ok) {
+          const txt = await resp.text();
+          const parsed = m.setRinexText(txt);
+          if (parsed > 0) n = parsed;
+        }
+      } catch (_) { /* keep default sample */ }
+    }
+    bridge = m;
+    simBdt = realBdtSec();
+    dayStartAbs = Math.floor(simBdt / 86400) * 86400;
+    rebuildSeries();
+    render();
+    window.__bridgeReady = true;
+    window.dispatchEvent(new Event("bridge-ready"));
+
+    let tickCount = 0;
+    setInterval(() => {
+      if (playing) {
+        if (speed === 1) {
+          simBdt = realBdtSec();
+        } else {
+          simBdt += 0.1 * speed;
+          if (simBdt - dayStartAbs >= 86400) {
+            simBdt = dayStartAbs + ((simBdt - dayStartAbs) % 86400);
+          }
+        }
+      }
+      const newDay = Math.floor(simBdt / 86400) * 86400;
+      if (newDay !== dayStartAbs) dayStartAbs = newDay;
+      render();
+      tickCount++;
+      if (tickCount % 10 === 0) window.dispatchEvent(new Event("sim-refresh"));
+    }, 100);
+  } catch (e) {
+    $("dataTimeBox").textContent = "MoonBit JS 桥加载失败：" + e;
+  }
+})();

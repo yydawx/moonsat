@@ -135,6 +135,11 @@ decodeNow();
         </div>
         <div class="panel-sf" style="margin-top:8px">水平 / 垂直误差（改正后）${r.iono ? r.iono.errH.toFixed(3) + " / " + r.iono.errV.toFixed(3) : "--"} m · 钟差 ${mainSol.clkM.toFixed(2)} m</div>`;
       st.textContent = "已解算";
+      const stTag = $("sppTimeTag");
+      if (stTag) {
+        const tlab = window.getSimBdtLabel ? window.getSimBdtLabel() : ("SOW " + Math.round(r.sow) + " s");
+        stTag.textContent = `解算时刻 ${tlab}`;
+      }
       st.classList.add("ok");
       st.classList.remove("err");
       if (window.setSppStation) window.setSppStation(lat, lon);
@@ -155,6 +160,8 @@ decodeNow();
   for (const el of [latEl, lonEl, maskEl, noiseEl]) el.addEventListener("change", run);
   $("sppRun").addEventListener("click", run);
   $("slider").addEventListener("change", run);
+  window.addEventListener("sim-refresh", run);
+  window.addEventListener("bridge-ready", run);
   run();
   window.__runSpp = run;
 })();

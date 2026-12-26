@@ -5,7 +5,10 @@ on:
     branches: [main]
     paths:
       - web/**
+      - scripts/fetch_nrt_bds.py
       - .github/workflows/pages.yml
+  schedule:
+    - cron: "20 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -25,6 +28,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+      - name: Refresh near-real-time BDS ephemerides from BKG IGS nrt
+        run: python3 scripts/fetch_nrt_bds.py --allow-stale
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

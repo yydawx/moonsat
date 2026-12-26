@@ -154,11 +154,8 @@ pub fn spp_json(
     mask_deg < 0.0 || mask_deg > 85.0 || noise_m < 0.0 {
     return "{\"ok\":false,\"error\":\"参数超出范围\"}"
   }
-  let recs = match @bds.parse_rinex_nav(@bds.sample_rinex_text()) {
-    Ok(rs) => rs
-    Err(e) => return "{\"ok\":false,\"error\":\"" + e.to_text() + "\"}"
-  }
-  let iono_model : @bds.IonoModel? = @bds.parse_rinex_iono(@bds.sample_rinex_text())
+  let recs = active_recs()
+  let iono_model : @bds.IonoModel? = active_iono()
   let origin : @bds.Geodetic = {
     lat: @bds.deg(lat_deg),
     lon: @bds.deg(lon_deg),
@@ -218,4 +215,231 @@ pub fn spp_json(
   let without_iono = spp_branch(obs, ephs, sow, None, mask_deg, truth, origin)
   "{\"ok\":true,\"sow\":" + f(sow, 0) + ",\"visible\":" + n_vis.to_string() +
   ",\"iono\":" + with_iono + ",\"noIono\":" + without_iono + "}"
+}
+
+// Active real-ephemeris source for browser-side live computation. Initially
+// the pinned sample; `set_rinex_text` replaces it with fresher RINEX fetched
+// by the page (e.g. hourly nrt merge published next to the page).
+
+///|
+let g_recs : Array[Array[@bds.RinexNav]] = []
+
+///|
+let g_iono : Array[@bds.IonoModel?] = []
+
+///|
+fn ensure_active() -> Unit {
+  if g_recs.length() == 0 {
+    let txt = @bds.sample_rinex_text()
+    match @bds.parse_rinex_nav(txt) {
+      Ok(rs) => g_recs.push(rs)
+      Err(_) => g_recs.push([])
+    }
+    g_iono.push(@bds.parse_rinex_iono(txt))
+  }
+}
+
+///|
+fn active_recs() -> Array[@bds.RinexNav] {
+  ensure_active()
+  g_recs[0]
+}
+
+///|
+fn active_iono() -> @bds.IonoModel? {
+  ensure_active()
+  g_iono[0]
+}
+
+///|
+/// Install a new RINEX text as the live constellation source. Returns the
+/// number of parsed records, or -1 on failure (keeping the previous set).
+pub fn set_rinex_text(text : String) -> Int {
+  match @bds.parse_rinex_nav(text) {
+    Err(_) => -1
+    Ok(rs) =>
+      if rs.length() == 0 {
+        -1
+      } else {
+        ensure_active()
+        g_recs[0] = rs
+        g_iono[0] = @bds.parse_rinex_iono(text)
+        rs.length()
+      }
+  }
+}
+
+///|
+fn group_of_rec(r : @bds.RinexNav) -> Int {
+  match @bds.orbit_class(r.prn, r.eph.a) {
+    "GEO" => 0
+    "IGSO" => 1
+    _ => 2
+  }
+}
+
+///|
+/// Live snapshot at BDT seconds-of-week `t_sow`: exact MoonBit orbit
+/// positions, altitudes, look angles, past trails and DOP at `mask_deg`
+/// computed directly by the MoonBit library.
+pub fn scene_json(
+  t_sow : Double,
+  obs_lat : Double,
+  obs_lon : Double,
+  trail_span : Double,
+  trail_n : Int,
+  mask_deg : Double,
+) -> String {
+  let obs : @bds.Geodetic = {
+    lat: @bds.deg(obs_lat),
+    lon: @bds.deg(obs_lon),
+    height: 50.0,
+  }
+  let recs = active_recs()
+  let sb = StringBuilder()
+  sb.write_string("{\"ok\":true,\"t\":" + f(t_sow, 1) + ",\"sats\":[")
+  let ecefs : Array[@bds.Ecef] = []
+  let mut wrote = 0
+  for r in recs {
+    if !r.healthy {
+      continue
+    }
+    let st = @bds.satellite_state(r.eph, t_sow)
+    let e : @bds.Ecef = { x: st.x, y: st.y, z: st.z }
+    ecefs.push(e)
+    let g = @bds.ecef_to_geodetic(e)
+    let la = @bds.look_angle(e, obs)
+    if wrote > 0 {
+      sb.write_string(",")
+    }
+    wrote = wrote + 1
+    let grp = group_of_rec(r)
+    sb.write_string(
+      "[\{r.prn},\{grp},\{f(g.lat * 180.0 / @bds.dpi, 3)},\{f(g.lon * 180.0 / @bds.dpi, 3)},\{f(la.az * 180.0 / @bds.dpi, 3)},\{f(la.el * 180.0 / @bds.dpi, 3)},\{f(g.height / 1000.0, 1)},[",
+    )
+    let k = if trail_n < 2 { 2 } else { trail_n }
+    for j in 0..<k {
+      let ts = t_sow - trail_span * (k - 1 - j).to_double() / (k - 1).to_double()
+      let (tx, ty, tz, _) = @bds.satellite_position(r.eph, ts)
+      let tg = @bds.ecef_to_geodetic({ x: tx, y: ty, z: tz })
+      if j > 0 {
+        sb.write_string(",")
+      }
+      sb.write_string("\{f(tg.lat * 180.0 / @bds.dpi, 3)},\{f(tg.lon * 180.0 / @bds.dpi, 3)}")
+    }
+    sb.write_string("]]")
+  }
+  sb.write_string("],\"dop\":")
+  let mut nvis = 0
+  for e in ecefs {
+    if @bds.look_angle(e, obs).el >= @bds.deg(mask_deg) {
+      nvis = nvis + 1
+    }
+  }
+  match @bds.dop(ecefs, obs, @bds.deg(mask_deg)) {
+    Some(v) =>
+      sb.write_string(
+        "{\"nvis\":\{nvis},\"gdop\":\{f(v.gdop, 3)},\"hdop\":\{f(v.hdop, 3)},\"vdop\":\{f(v.vdop, 3)}}",
+      )
+    None =>
+      sb.write_string(
+        "{\"nvis\":\{nvis},\"gdop\":null,\"hdop\":null,\"vdop\":null}",
+      )
+  }
+  sb.write_string("}")
+  sb.to_string()
+}
+
+///|
+/// 24 h reference curves (20 min step), sky arcs and DOP series (10 min
+/// step) anchored to `day_start_sow`, computed by MoonBit, plus ephemeris
+/// time metadata (`week`, min/max `toe` SOW, max `toc` SOW).
+pub fn frame_series_json(
+  day_start_sow : Double,
+  obs_lat : Double,
+  obs_lon : Double,
+  mask_deg : Double,
+) -> String {
+  let obs : @bds.Geodetic = {
+    lat: @bds.deg(obs_lat),
+    lon: @bds.deg(obs_lon),
+    height: 50.0,
+  }
+  let recs = active_recs()
+  let healthy : Array[@bds.RinexNav] = []
+  let mut min_toe = 1.0e9
+  let mut max_toe = -1.0
+  let mut max_toc = -1.0
+  let mut wk = 0
+  for r in recs {
+    if !r.healthy {
+      continue
+    }
+    healthy.push(r)
+    if r.eph.toe < min_toe {
+      min_toe = r.eph.toe
+    }
+    if r.eph.toe > max_toe {
+      max_toe = r.eph.toe
+    }
+    if r.toc > max_toc {
+      max_toc = r.toc
+    }
+    wk = r.week
+  }
+  if min_toe > 1.0e8 {
+    min_toe = 0.0
+  }
+  let t_sb = StringBuilder()
+  let s_sb = StringBuilder()
+  for i, r in healthy {
+    if i > 0 {
+      t_sb.write_string(",")
+      s_sb.write_string(",")
+    }
+    t_sb.write_string("[")
+    s_sb.write_string("[")
+    for j in 0..<73 {
+      let t = day_start_sow + j.to_double() * 1200.0
+      let (x, y, z, _) = @bds.satellite_position(r.eph, t)
+      if j > 0 {
+        t_sb.write_string(",")
+        s_sb.write_string(",")
+      }
+      let g = @bds.ecef_to_geodetic({ x, y, z })
+      t_sb.write_string("\{f(g.lat * 180.0 / @bds.dpi, 3)},\{f(g.lon * 180.0 / @bds.dpi, 3)}")
+      let la = @bds.look_angle({ x, y, z }, obs)
+      s_sb.write_string("\{f(la.az * 180.0 / @bds.dpi, 3)},\{f(la.el * 180.0 / @bds.dpi, 3)}")
+    }
+    t_sb.write_string("]")
+    s_sb.write_string("]")
+  }
+  let d_sb = StringBuilder()
+  for j in 0..<145 {
+    let t = day_start_sow + j.to_double() * 600.0
+    let ecefs : Array[@bds.Ecef] = []
+    for r in healthy {
+      let (x, y, z, _) = @bds.satellite_position(r.eph, t)
+      ecefs.push({ x, y, z })
+    }
+    let mut nv = 0
+    for e in ecefs {
+      if @bds.look_angle(e, obs).el >= @bds.deg(mask_deg) {
+        nv = nv + 1
+      }
+    }
+    if j > 0 {
+      d_sb.write_string(",")
+    }
+    match @bds.dop(ecefs, obs, @bds.deg(mask_deg)) {
+      Some(v) =>
+        d_sb.write_string(
+          "[\{f(t, 0)},\{nv},\{f(v.gdop, 3)},\{f(v.hdop, 3)},\{f(v.vdop, 3)}]",
+        )
+      None => d_sb.write_string("[\{f(t, 0)},\{nv},null,null,null]")
+    }
+  }
+  "{\"ok\":true,\"meta\":{\"week\":\{wk},\"toeMin\":\{f(min_toe, 0)},\"toeMax\":\{f(max_toe, 0)},\"tocMax\":\{f(max_toc, 0)}},\"tracks\":[" +
+  t_sb.to_string() + "],\"sky\":[" + s_sb.to_string() + "],\"dop\":[" +
+  d_sb.to_string() + "]}"
 }

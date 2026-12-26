@@ -4,11 +4,11 @@
 
 [![CI](https://github.com/yydawx/moonsat/actions/workflows/ci.yml/badge.svg)](https://github.com/yydawx/moonsat/actions/workflows/ci.yml)
 [![Pages](https://github.com/yydawx/moonsat/actions/workflows/pages.yml/badge.svg)](https://yydawx.github.io/moonsat/)
-[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.10.0-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
+[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.10.1-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
 [![license](https://img.shields.io/badge/license-Apache--2.0-f5a04b)](LICENSE)
 
-- **在线 Demo（GitHub Pages）**：<https://yydawx.github.io/moonsat/>
-- **mooncakes 包**：`yydawx/moonsat@0.10.0` · <https://mooncakes.io/docs/yydawx/moonsat>
+- **在线 Demo（GitHub Pages，近实时星历 + 打开自动播放）**：<https://yydawx.github.io/moonsat/>
+- **mooncakes 包**：`yydawx/moonsat@0.10.1` · <https://mooncakes.io/docs/yydawx/moonsat>
 - **零第三方依赖**：库代码全部纯 MoonBit，仅用标准库；C 只出现在测试 oracle（RTKLIB `eph2pos` 最小改造 fork，BSD-2）。
 
 ## 概览
@@ -48,13 +48,13 @@
 要求：MoonBit CLI（`moon`）。作为依赖使用：
 
 ```bash
-moon add yydawx/moonsat@0.10.0
+moon add yydawx/moonsat@0.10.1
 ```
 
 本地开发与本仓库 CLI：
 
 ```bash
-moon test                     # 71 个测试（含 185 例真实星历对拍、100 例合成差分、往返与 fuzz）
+moon test                     # 72 个测试（含 185 例真实星历对拍、100 例合成差分、往返与 fuzz）
 ./scripts/conformance.sh      # 用 RTKLIB C oracle 重生成全部差分夹具并跑测试（需 cc）
 
 moon run cmd/decode           # 900-bit D1 hex → 字段 → 星历 → ECEF 位置/速度/钟差 + 位精确重编码报告
@@ -110,11 +110,14 @@ let st = satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)、钟�
 
 ## 网页 demo
 
-- **在线访问**：<https://yydawx.github.io/moonsat/>（GitHub Pages，零第三方前端依赖）
-- **本地运行**：`./scripts/serve_web.sh` 后打开 `http://127.0.0.1:8765`
+- **在线访问**：<https://yydawx.github.io/moonsat/>（GitHub Pages，零第三方前端依赖，每小时自动刷新星历数据）
+- **本地运行**：`python3 scripts/fetch_nrt_bds.py`（可选，拉取最新近实时星历到 `web/`）后 `./scripts/serve_web.sh` 打开 `http://127.0.0.1:8765`
+- **实时与回放**：默认打开即自动播放——从当前 BDT 时刻出发以 300× 加速播放（卫星明显移动），可切换 `1× 实时跟随此刻`、`60×`、`900×`，或点「回到此刻」对齐真实时间。轨道点、拖尾、天顶图当前位置和 DOP 都由浏览器内的 MoonBit 按显示时刻实时计算，不再是固定日期的预计算回放。
+- **数据时间标注**：时钟卡和地图上方均明确标注「当前显示时刻（BDT 日期时间 + 周号/SOW）」与「星历数据时间（`toe` 范围、最新 `toc`、星历抓取更新时间）」；SPP 卡片单独标注自己的解算时刻。
+- **近实时星历来源**：GitHub Actions 每小时从 BKG 公开的 IGS `nrt` 小时目录合并全球测站的北斗小时 RINEX 文件，按 PRN 取最新历元并过滤陈旧记录（`|toe − 当前时刻| ≤ 6 小时`，兼容 GEO 4–6 小时更新周期）生成同源的 `web/brdc_latest.rnx`，无 CORS 限制，也不产生仓库提交噪音；拉取失败时自动回退到随仓库发布的近实时快照，单元测试夹具保持固定。
 - 页面卡片：
-  1. **真实星下点轨迹**：37 颗真实北斗（IGS BRDC 2026-12-18 00:00 BDT 星历，4 GEO / 5 IGSO / 28 MEO）24 h 轨迹，按轨道类型着色，悬停显示高度，支持播放/暂停。
-  2. **天顶图 & GDOP**：北京观测点天顶图、24 h GDOP 曲线；切换截止仰角即时重算 DOP。
+  1. **实时星下点轨迹**：近实时北斗星座按 GEO（橙）/ IGSO（深蓝「8」字）/ MEO（浅蓝）着色，悬停显示实时高度与时刻；打开即自动播放。
+  2. **天顶图 & GDOP**：北京观测点天顶图、当日 24 h GDOP 曲线与当前 DOP；切换截止仰角由 MoonBit 即时重算。
   3. **实时单点定位（SPP）**：6 个城市预设或可填经纬度、仰角截止、伪距噪声可选，浏览器内用 MoonBit `solve_spp` 同伪距对比有无电离层改正的 3D 误差。
   4. **现场解码**：`webapi` 编译为 ESM（`web/moonsat.js`），任意 900-bit D1 电文在浏览器内完成解码、星历与 24 h 轨迹叠加。
   5. **D1 帧浏览器 + 解交织可视化**：39 个字段的位级布局、原始值→物理量、BCH 校验位与字 2 的 `11+11` 交织/解交织对照。
@@ -145,6 +148,7 @@ let st = satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)、钟�
 | M6–M8 | BDS-3 GEO PRN 59–63、解交织可视化、性能基准、Klobuchar+SPP、历书/URA/健康位/加权 DOP | ✅ |
 | M9–M10 | UTC 参数页与闰秒换算、扩展历书页 31–63、健康感知选星；D2 子帧 1 电文解码与组装 | ✅ |
 | M11 | RINEX 3 NAV 读取、185 例真实 IGS BRDC 星历对拍、历书健康页/WNa；真实北斗星座与 SPP 网页 demo、GitHub Pages | ✅ |
+| M12 | 近实时星历（BKG IGS nrt 小时合并 + 龄期过滤）定时刷新 Pages，网页默认自动播放/1× 实时跟随与显式数据时间标注 | ✅ |
 
 ## 边界与非目标（诚实声明）
 
@@ -163,7 +167,7 @@ let st = satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)、钟�
 - **Geometry, DOP and positioning**: CGCS2000 transformations, look angles, (weighted) DOP, Klobuchar ionosphere model and Gauss-Newton single point positioning (`solve_spp`).
 - **Web demo**: static page (`web/`) where MoonBit compiled to JavaScript performs live D1 decoding and SPP positioning in the browser.
 
-Install from mooncakes with `moon add yydawx/moonsat@0.10.0`; run `moon test` for the full test and differential suite.
+Install from mooncakes with `moon add yydawx/moonsat@0.10.1`; run `moon test` for the full test and differential suite.
 
 ## 更多文档与引用
 

@@ -103,7 +103,7 @@ h1 .thin { font-weight: 340; color: var(--muted); font-size: 22px; margin-left: 
 .chips.small .chip { font-size: 11.5px; padding: 3px 9px; }
 
 .clock-card {
-  flex: 0 0 300px;
+  flex: 0 0 350px;
   background: var(--card);
   backdrop-filter: blur(14px) saturate(1.4);
   border: 1px solid rgba(255, 255, 255, 0.7);
@@ -291,7 +291,7 @@ canvas { width: 100%; height: 100%; display: block; }
 }
 
 .field-panel {
-  flex: 0 0 300px;
+  flex: 0 0 350px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.62);
   border-radius: 14px;
@@ -483,3 +483,40 @@ canvas { width: 100%; height: 100%; display: block; }
 .spp-bar-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
 .spp-bar-track { height: 9px; border-radius: 6px; background: rgba(79,124,247,0.08); overflow: hidden; }
 .spp-bar-fill { height: 100%; border-radius: 6px; transition: width 0.25s ease; }
+
+/* ---------- live clock & data-time annotations ---------- */
+
+.clock-top { display: flex; justify-content: space-between; align-items: center; }
+.mode-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(79, 124, 247, 0.12);
+  color: #3f5fd6;
+}
+.clock-extra { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.clock-extra .select { flex: 1; font-size: 12px; padding: 5px 8px; }
+.small-btn { padding: 5px 11px; font-size: 12px; white-space: nowrap; }
+.data-time-box {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(79, 124, 247, 0.07);
+  border: 1px solid rgba(79, 124, 247, 0.15);
+  font-size: 11px;
+  line-height: 1.55;
+  color: #4b5568;
+}
+.data-time-box b { color: var(--ink); }
+.time-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #384056;
+  background: rgba(245, 160, 75, 0.10);
+  border-left: 3px solid #f5a04b;
+  padding: 7px 11px;
+  border-radius: 0 8px 8px 0;
+  margin-bottom: 8px;
+}
+.time-note b { color: var(--ink); }
