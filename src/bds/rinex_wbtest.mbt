@@ -128,3 +128,78 @@ test "RINEX field semantics and select_rinex_by_prn deduplication" {
   assert_eq(picked.length(), 1)
   assert_true(picked[0].toc == 50000.0)
 }
+
+///|
+fn pad_field(s : String, width : Int) -> String {
+  let mut out = s
+  while out.length() < width {
+    out = " " + out
+  }
+  out
+}
+
+///|
+fn iono_line(label : String, vals : Array[String], tag : String) -> String {
+  let mut s = label
+  while s.length() < 5 {
+    s = s + " "
+  }
+  for v in vals {
+    s = s + pad_field(v, 12)
+  }
+  s + " " + tag
+}
+
+///|
+test "RINEX iono header pairs alpha and beta by matching signal tag" {
+  // beta for M 05 appears before W 02's pair; an all-zero BDSA precedes the real one.
+  let hdr : Array[String] = [
+    "     3.04           N: GNSS NAV DATA    C                   RINEX VERSION / TYPE",
+    iono_line("BDSA", ["0.0D+00", "0.0D+00", "0.0D+00", "0.0D+00"], ""),
+    iono_line("BDSB", ["9.0D+04", "1.0D+04", "1.0D+05", "1.0D+05"], "M 05"),
+    iono_line("BDSA", ["2.0D-08", "-1.0D-08", "-4.0D-07", "8.0D-07"], "W 02"),
+    iono_line("BDSB", ["1.0D+05", "-4.0D+04", "-1.0D+06", "1.1D+06"], "W 02"),
+    pad_field("", 60) + "END OF HEADER",
+  ]
+  let text = hdr.join("\n")
+  let m = match parse_rinex_iono(text) {
+    Some(v) => v
+    None => fail("paired iono header failed to parse")
+  }
+  if (m.alpha0 - 2.0e-8).abs() > 1.0e-20 {
+    fail("should skip all-zero BDSA and pick W 02 alpha0: \{m.alpha0}")
+  }
+  if (m.beta0 - 1.0e5).abs() > 1.0e-6 {
+    fail("beta0 should pair with W 02 rather than M 05: \{m.beta0}")
+  }
+  if (m.alpha1 - -1.0e-8).abs() > 1.0e-21 {
+    fail("alpha1 mismatch: \{m.alpha1}")
+  }
+}
+
+///|
+test "RINEX parser accepts space-padded single-digit PRNs (C 2)" {
+  let full = sample_rinex_text().split("\n").to_array()
+  let mut c01_line = 0
+  for i, l in full {
+    if l.has_prefix("C01 ") {
+      c01_line = i
+      break
+    }
+  }
+  let rec_lines : Array[String] = []
+  for k in 0..<8 {
+    rec_lines.push(full[c01_line + k].to_owned())
+  }
+  rec_lines[0] = "C 2" + rec_lines[0][3:].to_owned()
+  let head = "     3.04           N: GNSS NAV DATA    C                   RINEX VERSION / TYPE\n" +
+    "                                                            END OF HEADER\n"
+  let text = head + rec_lines.join("\n") + "\n"
+  let recs = match parse_rinex_nav(text) {
+    Ok(v) => v
+    Err(e) => fail("space-padded PRN parse failed: " + e.to_text())
+  }
+  if recs.length() != 1 || recs[0].prn != 2 || recs[0].eph.prn != 2 {
+    fail("expected single record for PRN 2 from 'C 2'")
+  }
+}

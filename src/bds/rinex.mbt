@@ -283,37 +283,74 @@ fn header_iono_vals(l : StringView) -> Array[Double]? {
   Some(vals)
 }
 
+fn non_zero_iono(l : StringView) -> Array[Double]? {
+  match header_iono_vals(l) {
+    None => None
+    Some(v) =>
+      if v[0] == 0.0 && v[1] == 0.0 && v[2] == 0.0 && v[3] == 0.0 {
+        None
+      } else {
+        Some(v)
+      }
+  }
+}
+
 ///|
 /// Read BDSA/BDSB Klobuchar coefficients from the RINEX header (physical
-/// units, compatible with `IonoModel`). Returns the first BDSA/BDSB pair.
+/// units, compatible with `IonoModel`). Prefers an alpha/beta pair carrying
+/// the same signal/PRN tag (e.g. "W 02") so alpha and beta belong to the same
+/// broadcast set, skips all-zero placeholder lines, and falls back to the
+/// first valid BDSA/BDSB pair when tags are absent.
 pub fn parse_rinex_iono(text : String) -> IonoModel? {
-  let mut alpha : Array[Double]? = None
-  let mut beta : Array[Double]? = None
+  let alphas : Array[(String, Array[Double])] = []
+  let betas : Array[(String, Array[Double])] = []
   for raw in text.split("\n") {
     let l = strip_cr(raw)
     if l.contains("END OF HEADER") {
       break
     }
-    if alpha is None && l.has_prefix("BDSA") {
-      alpha = header_iono_vals(l)
-    } else if beta is None && l.has_prefix("BDSB") {
-      beta = header_iono_vals(l)
+    let tag = rnx_slice(l, 53, 60).trim().to_owned()
+    if l.has_prefix("BDSA") {
+      match non_zero_iono(l) {
+        Some(v) => alphas.push((tag, v))
+        None => ()
+      }
+    } else if l.has_prefix("BDSB") {
+      match non_zero_iono(l) {
+        Some(v) => betas.push((tag, v))
+        None => ()
+      }
     }
   }
-  match (alpha, beta) {
-    (Some(a), Some(b)) =>
-      Some({
-        alpha0: a[0],
-        alpha1: a[1],
-        alpha2: a[2],
-        alpha3: a[3],
-        beta0: b[0],
-        beta1: b[1],
-        beta2: b[2],
-        beta3: b[3],
-      })
-    _ => None
+  if alphas.length() == 0 || betas.length() == 0 {
+    return None
   }
+  let mut ai = -1
+  let mut bi = -1
+  for i, a in alphas {
+    for j, b in betas {
+      if a.0.length() > 0 && a.0 == b.0 {
+        ai = i
+        bi = j
+        break
+      }
+    }
+    if ai >= 0 {
+      break
+    }
+  }
+  let a = if ai >= 0 { alphas[ai].1 } else { alphas[0].1 }
+  let b = if bi >= 0 { betas[bi].1 } else { betas[0].1 }
+  Some({
+    alpha0: a[0],
+    alpha1: a[1],
+    alpha2: a[2],
+    alpha3: a[3],
+    beta0: b[0],
+    beta1: b[1],
+    beta2: b[2],
+    beta3: b[3],
+  })
 }
 
 ///|

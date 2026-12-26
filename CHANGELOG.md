@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.2
+
+- `parse_rinex_iono`: pairs `BDSA`/`BDSB` header lines by matching signal/PRN
+  tag (e.g. "W 02") so alpha and beta belong to the same broadcast set, and
+  skips all-zero placeholder lines; falls back to first valid pair when tags
+  are absent.
+- RINEX parser edge tests: space-padded single-digit PRNs (`C 2`, seen in
+  real hourly nrt files) and out-of-order/all-zero ionosphere header lines;
+  ICD table 5-4 URA examples cross-checked.
+- 74 tests.
+
 ## 0.10.1
 
 - Near-real-time constellation in the browser demo:

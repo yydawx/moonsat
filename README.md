@@ -4,11 +4,11 @@
 
 [![CI](https://github.com/yydawx/moonsat/actions/workflows/ci.yml/badge.svg)](https://github.com/yydawx/moonsat/actions/workflows/ci.yml)
 [![Pages](https://github.com/yydawx/moonsat/actions/workflows/pages.yml/badge.svg)](https://yydawx.github.io/moonsat/)
-[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.10.1-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
+[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.10.2-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
 [![license](https://img.shields.io/badge/license-Apache--2.0-f5a04b)](LICENSE)
 
 - **在线 Demo（GitHub Pages，近实时星历 + 打开自动播放）**：<https://yydawx.github.io/moonsat/>
-- **mooncakes 包**：`yydawx/moonsat@0.10.1` · <https://mooncakes.io/docs/yydawx/moonsat>
+- **mooncakes 包**：`yydawx/moonsat@0.10.2` · <https://mooncakes.io/docs/yydawx/moonsat>
 - **零第三方依赖**：库代码全部纯 MoonBit，仅用标准库；C 只出现在测试 oracle（RTKLIB `eph2pos` 最小改造 fork，BSD-2）。
 
 ## 概览
@@ -48,13 +48,13 @@
 要求：MoonBit CLI（`moon`）。作为依赖使用：
 
 ```bash
-moon add yydawx/moonsat@0.10.1
+moon add yydawx/moonsat@0.10.2
 ```
 
 本地开发与本仓库 CLI：
 
 ```bash
-moon test                     # 72 个测试（含 185 例真实星历对拍、100 例合成差分、往返与 fuzz）
+moon test                     # 74 个测试（含 185 例真实星历对拍、100 例合成差分、往返与 fuzz）
 ./scripts/conformance.sh      # 用 RTKLIB C oracle 重生成全部差分夹具并跑测试（需 cc）
 
 moon run cmd/decode           # 900-bit D1 hex → 字段 → 星历 → ECEF 位置/速度/钟差 + 位精确重编码报告
@@ -167,7 +167,7 @@ let st = satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)、钟�
 - **Geometry, DOP and positioning**: CGCS2000 transformations, look angles, (weighted) DOP, Klobuchar ionosphere model and Gauss-Newton single point positioning (`solve_spp`).
 - **Web demo**: static page (`web/`) where MoonBit compiled to JavaScript performs live D1 decoding and SPP positioning in the browser.
 
-Install from mooncakes with `moon add yydawx/moonsat@0.10.1`; run `moon test` for the full test and differential suite.
+Install from mooncakes with `moon add yydawx/moonsat@0.10.2`; run `moon test` for the full test and differential suite.
 
 ## 更多文档与引用
 

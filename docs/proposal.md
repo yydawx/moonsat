@@ -7,7 +7,7 @@
 - 联系方式：18635338740
 - GitHub 仓库：https://github.com/yydawx/moonsat
 - 在线演示（GitHub Pages）：https://yydawx.github.io/moonsat/
-- mooncakes 包：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.10.1`，Apache-2.0）
+- mooncakes 包：https://mooncakes.io/docs/yydawx/moonsat （`yydawx/moonsat@0.10.2`，Apache-2.0）
 - 项目方向：MoonBit 国产基础软件 / 卫星导航（GNSS）基础库与工具链
 - 是否为移植项目：否（原创纯 MoonBit 实现；以国家公开 ICD 标准和开源参考实现做差分/交叉验证）
 
@@ -24,7 +24,7 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码、�
 - **编解码闭环**：D1（子帧 1/2/3）、D2 子帧 1 十页、历书页、健康页、UTC 参数页均自带编码器与解码器，全字段往返测试可自证正确性。
 - **流式组装与星历选择**：`D1Assembler`（6 s SOW 步进、乱序/损坏容错、跨周）与 `D2Assembler`；`select_ephemeris` 按 `toe` 半周归一选最新星历，`select_ephemeris_ex(..., healthy_only)` 可选跳过 `SatH1` 不健康卫星。
 - **广播星历轨道与钟差**：Kepler 牛顿迭代（容差 1e-12、最大 30 次、不收敛溢出守卫）、谐波摄动改正、GEO 特殊旋转（BDS-2 PRN 1–5 与 BDS-3 PRN 59–63，`satellite_state_ex` 可覆盖为 RTKLIB 的 PRN≤5 口径）、相对论钟差；速度/钟漂与 RTKLIB 一致采用 1 ms 前向差分；ICD 半周归一（tk/tck ±604800 s）。
-- **RINEX 3.x 广播星历读取**：`parse_rinex_nav` 解析 `C` 记录（8 行、19 字符列宽、兼容尾部截断行与 CRLF）为 `Ephemeris` 及 URA（米）、健康标志、TGD1/2；`parse_rinex_iono` 解析 `BDSA/BDSB` Klobuchar 头参数；`civil_to_bdt` 民用时间转 BDT 周/周内秒（负时间向下取整安全）；`select_rinex_by_prn` 按时刻挑选各星最近星历；`cmd/rinex` CLI 支持全星座概览与单星状态/仰角逐历元打印。
+- **RINEX 3.x 广播星历读取**：`parse_rinex_nav` 解析 `C` 记录（8 行、19 字符列宽、兼容尾部截断行与 CRLF）为 `Ephemeris` 及 URA（米）、健康标志、TGD1/2；`parse_rinex_iono` 解析 `BDSA/BDSB` Klobuchar 头参数（按信号/PRN 配对标识匹配并跳过全 0 占位行）；`civil_to_bdt` 民用时间转 BDT 周/周内秒（负时间向下取整安全）；`select_rinex_by_prn` 按时刻挑选各星最近星历；`cmd/rinex` CLI 支持全星座概览与单星状态/仰角逐历元打印。
 - **历书与健康信息**：子帧 4/5 基础历书（卫星 1–30）与扩展历书页（子帧 5 页 11–23，AmID 分时播发 31–43 / 44–56 / 57–63，表 5-13）编解码；历书粗轨 `almanac_position`（表 5-15）与带 `WNa` 周基准的绝对时间版本 `almanac_position_w`；子帧 5 第 7/8/24 页健康位（`Hea`）与 `WNa` 编解码及 `hea_b1i_usable`（表 5-16/5-17）。
 - **UTC 参数与闰秒换算**：子帧 5 第 10 页 UTC 参数编解码；`utc_from_bdt` 按 ICD 5.2.4.18 实现三种闰秒情形（含 `DN+2/3` 至 `DN+5/4` 闰秒插入窗口、伸展日 `86400+ΔtLSF−ΔtLS`、`WN_LSF` 模 256）。
 - **电离层与 SPP 定位闭环**：ICD 5.2.4.7 Klobuchar 电离层模型（穿刺点、`A2≥0` 截断、`A4` 钳位 `[72000,172800]`）与 TGD 改正；`solve_spp` 用 Gauss-Newton 由伪距解算接收机 ECEF 位置与钟差（发射时刻卫星状态、Sagnac 项、仰角截止、后处理残差 RMS），另有 URA 映射与加权 DOP（`dop_weighted`）。
@@ -37,11 +37,11 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码、�
    - 合成：以 RTKLIB `eph2pos()` 最小改造 fork 为 oracle（BSD-2，`vendor/rtklib_ref/`），种子化 20 星 × 5 历元共 100 例，最差位置误差 **3.0e-7 m**、速度 3.2e-4 m/s、钟差 0 s。
    - **真实广播星历**：从 IGS 公开汇总文件 `BRDC00IGS_R`（BKG 公开 HTTPS 镜像，免登录）提取 37 颗真实北斗卫星（GEO 4、IGSO 5、MEO 28）同一历元星历与 BDSA/BDSB 参数生成离线夹具；`moon test` 内由 MoonBit 解析器直接读取 RINEX 文本并与 RTKLIB 对拍 **185 例**（每星 `toe` 前后 ±1800/±3600 s 五个历元）：最差位置差 **1.25e-7 m**、速度 3.0e-4 m/s、钟差 **0 s**。`scripts/conformance.sh` 离线重生成 oracle 期望值，CI 按容差校验跨平台一致性。
 2. **独立实现物理层对拍**：与开源北斗信号模拟器 SignalSim 对拍，BCH 全部 2048 码字 2048/2048 一致、22-bit 数据字按 11+11 分组编码交织 2000/2000 一致；D1 字段位域 39/39、BCH 纠错表 15/15 与 gnss-sdr 一致。
-3. **回归、负路径与鲁棒性**：72 个测试（含 900-bit 金标准整帧锁、200 帧 LCG 随机 fuzz 不崩溃、非法前导码/子帧号/长度、单比特纠错、页周期错序/SOW 断点、保留页拒绝、跨周时间归一、闰秒三情形与窗口边界、UTC/RINEX 往返、伪距正演解算验证）；GitHub Actions 在 ubuntu 与 macOS 双平台执行 `moon check --deny-warn` 与 `moon test`，Linux 额外构建浏览器 JS 桥并做 Node 数值冒烟（D1 解码、轨迹与 SPP 误差断言）。
+3. **回归、负路径与鲁棒性**：74 个测试（含 900-bit 金标准整帧锁、200 帧 LCG 随机 fuzz 不崩溃、非法前导码/子帧号/长度、单比特纠错、页周期错序/SOW 断点、保留页拒绝、跨周时间归一、闰秒三情形与窗口边界、UTC/RINEX 往返、伪距正演解算验证）；GitHub Actions 在 ubuntu 与 macOS 双平台执行 `moon check --deny-warn` 与 `moon test`，Linux 额外构建浏览器 JS 桥并做 Node 数值冒烟（D1 解码、轨迹与 SPP 误差断言）。
 
 ## 交付形态与演示
 
-- **mooncakes 库**：`yydawx/moonsat@0.10.1`（Apache-2.0，`moon add yydawx/moonsat@0.10.1` 直接引用）。
+- **mooncakes 库**：`yydawx/moonsat@0.10.2`（Apache-2.0，`moon add yydawx/moonsat@0.10.2` 直接引用）。
 - **CLI 工具**：`cmd/decode`（D1 hex 端到端解码与重编码核验）、`cmd/rinex`（RINEX 解析与单星轨迹）、`cmd/spp`（定位闭环演示）、`cmd/demo`（真实 37 星轨迹/天顶图 SVG 与 DOP 表）、`cmd/bench`。
 - **网页 demo**：`web/` 零第三方前端依赖，已部署至 GitHub Pages（<https://yydawx.github.io/moonsat/>），也可本地 `./scripts/serve_web.sh` 运行：
   - 近实时北斗星下点轨迹（星历每小时由 GitHub Actions 从 BKG IGS `nrt` 小时多测站合并刷新并按龄期过滤；打开自动播放，支持 1× 实时跟随当前 BDT 时刻与加速回放切换，轨道点/DOP 由 MoonBit 按显示时刻实时计算，页面显式标注显示时刻与星历数据时间）；
@@ -67,7 +67,7 @@ moonsat 用纯 MoonBit 实现北斗（BDS）B1I 信号的导航电文解码、�
 ## 交付与复现
 
 ```bash
-moon test                 # 72 个测试（含 185 例真实星历、100 例合成差分）
+moon test                 # 74 个测试（含 185 例真实星历、100 例合成差分）
 ./scripts/conformance.sh  # 用 C oracle 重生成全部差分夹具并测试（离线，需 cc）
 moon run cmd/rinex -- 6   # 真实 RINEX 单星（C06 IGSO）轨迹与北京可见性
 moon run cmd/decode       # D1 电文端到端解码
@@ -83,4 +83,4 @@ moon run cmd/decode       # D1 电文端到端解码
 - `v0.3.0`–`v0.5.2`：流式组装、选择器、金标准+fuzz、浏览器内 MoonBit→JS 现场解码与解交织可视化、BDS-3 GEO PRN、性能基准、溢出守卫与高轨精度复核。
 - M7–M8 `v0.6.0`–`v0.7.0`：Klobuchar 电离层 + SPP 定位闭环；历书页、URA、健康位与加权 DOP。
 - M9–M10 `v0.8.0`–`v0.9.0`：UTC 参数页与闰秒三情形换算、扩展历书页（卫星 31–63）、健康感知选星；D2（GEO）子帧 1 解码与组装。
-- M11 `v0.10.1`：RINEX 3 读取、185 例真实 IGS BRDC 星历对拍、历书健康页与 WNa；真实北斗星座 + 浏览器 SPP demo 并上线 GitHub Pages。
+- M11 `v0.10.2`：RINEX 3 读取、185 例真实 IGS BRDC 星历对拍、历书健康页与 WNa；真实北斗星座 + 浏览器 SPP demo 并上线 GitHub Pages。
