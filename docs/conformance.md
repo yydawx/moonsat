@@ -70,24 +70,47 @@ rendering, byte-exact) before `conformance.sh` overwrites generated tests.
 
 Real captured B1I bit streams were not found in public data repositories
 (figshare/Zenodo searches returned no IF or nav-bit datasets), so the D1
-coding conventions are instead cross-checked against an **independent
-implementation**: SignalSim (`github.com/globsky/SignalSim`,
-`D1D2NavBit::GetBCH`/`Interleave`), an open-source BDS signal simulator whose
-D1/D2 messages are used to generate standards-compliant IF test data.
+coding conventions are cross-checked against **standalone reference models
+written directly from BDS-SIS-ICD-B1I-3.0** (`src/bds/icd_spec_crosscheck_wbtest.mbt`):
 
-- BCH(15,11,1) parity: our polynomial-remainder encoder equals SignalSim's
-  parity-mask encoder for **all 2048 codewords**.
-- Word interleaving: the 22 information bits are grouped **11+11 in order**
-  (ICD 5.1.3), each group is BCH-coded, and the two codewords are interleaved
-  bit-by-bit. Our encoder's on-air word equals SignalSim's
-  `GetBCH`+`Interleave` pipeline for 2000 seeded random data words, and the
-  decoder restores the data order (D1..D11, D12..D22) before field
-  extraction. (An earlier revision validated only the bit placement using
-  arbitrary codeword pairs and missed the grouping semantics; the semantic
-  test now guards it.)
-- Word 1 layout: preamble (11100010010), reserved-zero bits and FraID nibble
-  match SignalSim's serialization; the SOW field follows the ICD figure
-  (SOW[19:12] in word 1, SOW[11:0] in word 2) and the gnss-sdr field tables.
+- **BCH encoding (ICD 5.1.3, 图 5-2)**: `g(X) = 1 + X + X^4` (ICD p.12). The
+  reference model runs the 4-stage shift-register division circuit (11 info
+  shifts followed by 4 shifts flushing parity), independent in structure from
+  the positional XOR-shift `poly_rem` used in `src/bds/bch.mbt`. Our
+  `bch15_encode` matches this LFSR for **all 2048 messages**.
+- **BCH decoding (ICD 图 5-4 / 表 5-2, doc p.14)**: after all 15 received bits
+  enter the division circuit, state `D3D2D1D0` indexes the ICD's official
+  16-entry ROM error-signal table. Tested **exhaustively over all 32,768
+  possible 15-bit words**: `bch15_syndrome`, `bch15_is_valid` and `bch15_correct`
+  match the LFSR syndrome + `r ^ ROM[syndrome]` circuit for every input, and
+  every corrected word is a valid multiple of `g(X)` within Hamming distance ≤ 1.
+- **11+11 interleaving (ICD 5.1.3, doc p.15)**: the reference 30-bit word is
+  assembled bit-by-bit in the exact ICD order
+  `X1^1 X2^1 ... X1^11 X2^11 P1^1 P2^1 P1^2 P2^2 P1^3 P2^3 P1^4 P2^4`
+  (two groups of 11 info bits in order, then their 4 parity bits, interleaved
+  1 bit at a time between group 1 and group 2). The reference model uses no
+  bit-twiddling masks. For 2000 seeded random `(d1, d2)` pairs across words
+  2..10 and 200 random full subframes, our on-air words equal the ICD formula,
+  and `normalize_subframe` restores data bits `D1..D11` and `D12..D22` in data
+  order. Every single-bit error injected at **all 30 transmitted positions of
+  every word 2..10** recovers the exact normalized subframe and agrees with an
+  independent ICD-based odd/even split + ROM decoder.
+- **Word 1 layout (ICD 5.2 图 5-7)**: preamble `11100010010` unprotected at
+  positions 1..11, 3-bit FraID at data positions 16..18, `SOW[19:12]` at data
+  positions 19..26 and `SOW[11:0]` at data positions 31..42 (start of word 2's
+  22 data positions), and a single non-interleaved BCH codeword at positions
+  16..30 matching the ICD LFSR; all 15 protected positions correct single-bit
+  errors back to the exact frame.
+
+Provenance note (updated in `0.11.1`): earlier revisions cross-checked BCH and
+interleaving against SignalSim (`github.com/globsky/SignalSim`). SignalSim's
+repository has **no open-source license** (its header states
+`Copyright (C) 2020-2029 by Jun Mo, All rights reserved`, with commercial
+licensing described in its README), so describing it as an open-source
+simulator was inaccurate and embedding translated mask routines in tests
+created provenance risk. In `0.11.1` those routines were deleted and replaced
+entirely by the ICD-derived reference models above; no SignalSim code remains
+in this repository.
 
 Remaining gap: a real over-the-air capture would also pin any residual
 ambiguity in symbol-level framing (NH-code secondary coding, bit polarity),
@@ -201,7 +224,7 @@ clock   : 0 s
 Scope note: RINEX contains already-decoded broadcast ephemeris parameters,
 not raw over-the-air BCH/interleaved symbols. This suite validates the
 RINEX parser + parameter scaling + orbit/clock pipeline on real BDS data;
-the word-level coding and 11+11 interleaving remain verified by the
-SignalSim cross-checks and the golden D1 frame lock. IGS broadcast
+the word-level coding and 11+11 interleaving are verified by the
+ICD reference-model cross-checks and the golden D1 frame lock. IGS broadcast
 products are freely distributed by the IGS; this repository includes only
 37 records for reproducible offline testing and cites the IGS/BKG source.

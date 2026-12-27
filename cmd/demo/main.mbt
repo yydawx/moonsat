@@ -19,7 +19,7 @@ fn f3(x : Double) -> String {
 }
 
 ///|
-let colors : Array[String] = ["#e8892e", "#3b62d6", "#5696e6"]
+let colors : Array[String] = ["#d97706", "#2b5bd7", "#3b82f6"]
 
 ///|
 let planes : Array[String] = ["GEO", "IGSO", "MEO"]
@@ -54,12 +54,12 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
   sb.write_string(
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"720\" height=\"360\" viewBox=\"0 0 720 360\">\n",
   )
-  sb.write_string("<rect width=\"720\" height=\"360\" fill=\"#0b1020\"/>\n")
+  sb.write_string("<rect width=\"720\" height=\"360\" fill=\"#ffffff\"/>\n")
   // Graticule every 30 degrees.
   let mut lon = -180
   while lon <= 180 {
     let x = (lon.to_double() + 180.0) * 2.0
-    let strong = if lon == 0 { "rgba(255,255,255,0.25)" } else { "rgba(255,255,255,0.08)" }
+    let strong = if lon == 0 { "rgba(15,23,42,0.22)" } else { "rgba(15,23,42,0.10)" }
     sb.write_string(
       "<line x1=\"\{f2(x)}\" y1=\"0\" x2=\"\{f2(x)}\" y2=\"360\" stroke=\"\{strong}\" stroke-width=\"1\"/>\n",
     )
@@ -68,7 +68,7 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
   let mut lat = -60
   while lat <= 60 {
     let y = (90.0 - lat.to_double()) * 2.0
-    let strong = if lat == 0 { "rgba(255,255,255,0.25)" } else { "rgba(255,255,255,0.08)" }
+    let strong = if lat == 0 { "rgba(15,23,42,0.22)" } else { "rgba(15,23,42,0.10)" }
     sb.write_string(
       "<line x1=\"0\" y1=\"\{f2(y)}\" x2=\"720\" y2=\"\{f2(y)}\" stroke=\"\{strong}\" stroke-width=\"1\"/>\n",
     )
@@ -106,16 +106,17 @@ fn ground_track_svg(ephs : Array[@bds.Ephemeris]) -> String {
     sb.write_string(sb2.to_string())
   }
   // Legend: one entry per orbital plane.
+  sb.write_string("<rect x=\"592\" y=\"6\" width=\"92\" height=\"50\" rx=\"4\" fill=\"rgba(255,255,255,0.9)\" stroke=\"rgba(15,23,42,0.12)\"/>\n")
   for p in 0..<3 {
     let y = 18.0 + 16.0 * p.to_double()
     sb.write_string(
       "<rect x=\"600\" y=\"\{f2(y - 9.0)}\" width=\"10\" height=\"10\" fill=\"\{colors[p]}\"/>\n",
     )
     sb.write_string(
-      "<text x=\"616\" y=\"\{f2(y)}\" fill=\"#dde3f0\" font-family=\"monospace\" font-size=\"11\">\{planes[p]}</text>\n",
+      "<text x=\"616\" y=\"\{f2(y)}\" fill=\"#1f2937\" font-family=\"monospace\" font-size=\"11\">\{planes[p]}</text>\n",
     )
   }
-  sb.write_string("<text x=\"12\" y=\"352\" fill=\"#8892a6\" font-family=\"monospace\" font-size=\"11\">moonsat - real BDS ground tracks (IGS BRDC, GEO/IGSO/MEO), 24 h (CGCS2000)</text>\n")
+  sb.write_string("<text x=\"12\" y=\"352\" fill=\"#475569\" font-family=\"monospace\" font-size=\"11\">moonsat - real BDS ground tracks (IGS BRDC, GEO/IGSO/MEO), 24 h (CGCS2000)</text>\n")
   sb.write_string("</svg>\n")
   sb.to_string()
 }
@@ -129,24 +130,24 @@ fn skyplot_svg(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
   sb.write_string(
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"420\" viewBox=\"0 0 420 420\">\n",
   )
-  sb.write_string("<rect width=\"420\" height=\"420\" fill=\"#0b1020\"/>\n")
+  sb.write_string("<rect width=\"420\" height=\"420\" fill=\"#ffffff\"/>\n")
   // Elevation rings at 0/30/60 deg.
   for el in [0.0, 30.0, 60.0] {
     let r = r0 * (90.0 - el) / 90.0
     sb.write_string(
-      "<circle cx=\"\{f2(cx)}\" cy=\"\{f2(cy)}\" r=\"\{f2(r)}\" fill=\"none\" stroke=\"rgba(255,255,255,0.2)\" stroke-width=\"1\"/>\n",
+      "<circle cx=\"\{f2(cx)}\" cy=\"\{f2(cy)}\" r=\"\{f2(r)}\" fill=\"none\" stroke=\"rgba(15,23,42,0.20)\" stroke-width=\"1\"/>\n",
     )
   }
   sb.write_string(
-    "<line x1=\"\{f2(cx - r0)}\" y1=\"\{f2(cy)}\" x2=\"\{f2(cx + r0)}\" y2=\"\{f2(cy)}\" stroke=\"rgba(255,255,255,0.15)\"/>\n",
+    "<line x1=\"\{f2(cx - r0)}\" y1=\"\{f2(cy)}\" x2=\"\{f2(cx + r0)}\" y2=\"\{f2(cy)}\" stroke=\"rgba(15,23,42,0.14)\"/>\n",
   )
   sb.write_string(
-    "<line x1=\"\{f2(cx)}\" y1=\"\{f2(cy - r0)}\" x2=\"\{f2(cx)}\" y2=\"\{f2(cy + r0)}\" stroke=\"rgba(255,255,255,0.15)\"/>\n",
+    "<line x1=\"\{f2(cx)}\" y1=\"\{f2(cy - r0)}\" x2=\"\{f2(cx)}\" y2=\"\{f2(cy + r0)}\" stroke=\"rgba(15,23,42,0.14)\"/>\n",
   )
   for label in [("N", cx, cy - r0 - 8.0), ("S", cx, cy + r0 + 16.0), ("E", cx + r0 + 8.0, cy + 4.0), ("W", cx - r0 - 18.0, cy + 4.0)] {
     let (name, x, y) = label
     sb.write_string(
-      "<text x=\"\{f2(x)}\" y=\"\{f2(y)}\" fill=\"#8892a6\" font-family=\"monospace\" font-size=\"12\">\{name}</text>\n",
+      "<text x=\"\{f2(x)}\" y=\"\{f2(y)}\" fill=\"#475569\" font-family=\"monospace\" font-size=\"12\">\{name}</text>\n",
     )
   }
   // 8-hour arcs, one polyline per satellite (visible part only).
@@ -192,7 +193,7 @@ fn skyplot_svg(ephs : Array[@bds.Ephemeris], obs : @bds.Geodetic) -> String {
   let lat_deg = obs.lat * 180.0 / @bds.dpi
   let lon_deg = obs.lon * 180.0 / @bds.dpi
   sb.write_string(
-    "<text x=\"12\" y=\"408\" fill=\"#8892a6\" font-family=\"monospace\" font-size=\"11\">moonsat - sky plot @ (\{f2(lat_deg)}, \{f2(lon_deg)}), 8 h arcs, mask 0 deg</text>\n",
+    "<text x=\"12\" y=\"408\" fill=\"#475569\" font-family=\"monospace\" font-size=\"11\">moonsat - sky plot @ (\{f2(lat_deg)}, \{f2(lon_deg)}), 8 h arcs, mask 0 deg</text>\n",
   )
   sb.write_string("</svg>\n")
   sb.to_string()

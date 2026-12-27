@@ -138,3 +138,33 @@ test "webapi set_rinex_text deduplicates by PRN and restores default cleanly" {
   let sc_after = scene_json(432000.0, 39.9042, 116.4074, 3600.0, 12, 5.0)
   assert_true(sc_after.contains("\"gdop\":1.48"))
 }
+
+///|
+test "webapi negative paths cover short/bad hex, track errors and null SPP branch" {
+  let short_track = track_json("ab", 11)
+  assert_true(short_track.has_prefix("{\"ok\":false"))
+  assert_true(track_json("zz", 11).has_prefix("{\"ok\":false"))
+  assert_true(track_json(bridge_sample_hex(), 0).has_prefix("{\"ok\":false"))
+  let short_decode = decode_json("abcd", 11)
+  assert_true(short_decode.has_prefix("{\"ok\":false"))
+  assert_true(short_decode.contains("expected 900 bits"))
+  let sb = StringBuilder()
+  for _ in 0..<225 {
+    sb.write_string("0")
+  }
+  let zero_frame = decode_json(sb.to_string(), 11)
+  assert_true(zero_frame.has_prefix("{\"ok\":false"))
+  let inf_v = (1.0 * 1.0e308) * 1.0e308
+  assert_eq(f(inf_v, 3), "null")
+  assert_eq(f(inf_v - inf_v, 4), "null")
+  let null_branch = spp_branch(
+    [],
+    [],
+    432000.0,
+    None,
+    10.0,
+    { x: 1.0, y: 2.0, z: 3.0 },
+    { lat: 0.0, lon: 0.0, height: 0.0 },
+  )
+  assert_eq(null_branch, "null")
+}

@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.11.1
+
+Acceptance-readiness, provenance and packaging hygiene release (no breaking
+library API changes from `0.11.0`).
+
+- **Toolchain baseline `moonc >= 1.0.0-rc3`**: README and English summary now
+  state the minimum compiler version; CI asserts `moonc -v` >= `1.0.0-rc3` in
+  every job that installs MoonBit. Verified locally and in CI on
+  `moonc v1.0.0-rc3+59b6157b9 (2026-12-22)`. (Note: do not run `moon fmt` from
+  this toolchain on the tree — its formatter rewrites `Int` to `Int32`.)
+- **License/provenance cleanup for physical-layer cross-check**: removed
+  `src/bds/signalsim_crosscheck_wbtest.mbt`. It contained routines translated
+  line-by-line from SignalSim's `Interleave`/`GetBCH` masks, while SignalSim
+  ships no open-source license (`Copyright (C) 2020-2029 by Jun Mo, All rights
+  reserved`, commercial licensing in README) and was inaccurately described in
+  docs as an open-source simulator. Replaced with
+  `src/bds/icd_spec_crosscheck_wbtest.mbt`, derived solely from
+  BDS-SIS-ICD-B1I-3.0:
+  - Fig. 5-2 4-stage LFSR BCH encoder (`g(X) = 1 + X + X^4`) matches
+    `bch15_encode` on all 2048 messages;
+  - 图 5-4 syndrome LFSR + 表 5-2 official 16-entry correction ROM matches
+    `bch15_syndrome` / `bch15_is_valid` / `bch15_correct` **exhaustively across
+    all 32,768 possible 15-bit words**;
+  - the doc p.15 `X1^1 X2^1 ... P1^4 P2^4` bit-by-bit interleave formula (no
+    magic masks) matches library air words for 2000 seeded pairs and 200 full
+    subframes, and recovers exact data order for single-bit errors at every
+    transmitted position of words 2..10; word 1 ICD header/SOW split and
+    unprotected/non-interleaved layout locked separately.
+  - Docs (`README.md`, `docs/conformance.md`, `docs/design.md`,
+    `docs/proposal.md`, `docs/submission.md`, `docs/demo-script.md`) updated
+    accordingly, with an explicit provenance note in `docs/conformance.md` and
+    README. No SignalSim code remains in the repository.
+- **Clean mooncakes package contents**: `.moonignore` now excludes `build/`,
+  `__pycache__/` and `*.pyc` (in addition to showcase PNGs). `moon package` does
+  not apply `.gitignore`, so `0.11.0` inadvertently shipped local
+  `build/ref_oracle` (a Mach-O arm64 binary), `build/webapi.core`, `demo.out`
+  and Python bytecode caches. Those are now excluded; source scripts, tests,
+  `vendor/rtklib_ref/LICENSE.rtklib` and docs remain included.
+- **CI coverage of check / build / test**: added explicit `moon build` step,
+  Linux `moon test --release`, Linux `moon test --target wasm-gc -p src/bds`,
+  and the `moonc >= 1.0.0-rc3` version gate alongside the existing dual-OS
+  check/test, Python tests, fixture-sync check, RTKLIB differential job and
+  dual (committed + rebuilt) JS bridge smoke tests.
+- **Tests and README example**: added black-box test
+  `src/bds/readme_example_test.mbt` keeping the README minimal orbit example
+  compiled and executed on every `moon test` (README comment now names the
+  `SatelliteState` fields `x/y/z`, `vx/vy/vz`, `clock_bias`), plus targeted
+  boundary/error-path tests (`src/bds/boundary_wbtest.mbt` and extra `webapi`
+  negative cases). MoonBit tests go from 100 to **110** (104 `src/bds` + 6
+  `webapi`, all passing on native, JS and core wasm-gc). Measured line coverage
+  rises from 91.39% → **94.85%** on `src/bds` and 90.69% → **92.49%** on
+  `webapi`.
+- **Docs and light theme**: `docs/submission.md` rewritten as a 1-to-1 mapping
+  to the official 9 December acceptance criteria with verification commands.
+  `cmd/demo` ground-track and sky-plot SVGs (`demo/ground_track.svg`,
+  `demo/skyplot.svg`) switched to a white background with dark grid/text and a
+  legend backdrop, matching the light-theme web screenshots. Web top chips
+  updated to `mooncakes 0.11.1` and `110 tests · CI`.
+
 ## 0.11.0
 
 Breaking API cleanup release (early-stage project: remove compatibility shims

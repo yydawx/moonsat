@@ -4,11 +4,11 @@
 
 [![CI](https://github.com/yydawx/moonsat/actions/workflows/ci.yml/badge.svg)](https://github.com/yydawx/moonsat/actions/workflows/ci.yml)
 [![Pages](https://github.com/yydawx/moonsat/actions/workflows/pages.yml/badge.svg)](https://yydawx.github.io/moonsat/)
-[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.11.0-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
+[![mooncakes](https://img.shields.io/badge/mooncakes-yydawx%2Fmoonsat%400.11.1-3f7cf7)](https://mooncakes.io/docs/yydawx/moonsat)
 [![license](https://img.shields.io/badge/license-Apache--2.0-f5a04b)](LICENSE)
 
 - **在线 Demo（GitHub Pages，近实时星历 + 打开自动播放）**：<https://yydawx.github.io/moonsat/>
-- **mooncakes 包**：`yydawx/moonsat@0.11.0` · <https://mooncakes.io/docs/yydawx/moonsat>
+- **mooncakes 包**：`yydawx/moonsat@0.11.1` · <https://mooncakes.io/docs/yydawx/moonsat>
 - **零第三方依赖**：库代码全部纯 MoonBit，仅用标准库；C 只出现在测试 oracle（RTKLIB `eph2pos` 最小改造 fork，BSD-2）。
 
 ## 概览
@@ -19,13 +19,14 @@
 
 支持输入 RINEX 3.x 广播星历文件或内存参数，也支持流式子帧组装；核心算法同样编译为 JS 跑在网页里做实时解码与定位演示。
 
-## 验证强度（三路独立对拍 + 真实数据）
+## 验证强度（独立参考模型与规范表核对 + 真实数据）
 
 | 验证对象 | 方法与规模 | 结果 |
 |---|---|---|
 | 合成星历轨道/钟差 | 与 RTKLIB `eph2pos` oracle 差分（20 星 × 5 历元） | 100 例最差位置差 **3.0e-7 m**，钟差 0 s |
 | **真实广播星历（IGS BRDC）** | 37 颗真实北斗（GEO/IGSO/MEO）× 5 历元共 **185 例**与 RTKLIB 对拍，经 RINEX 文本端到端解析 | 最差位置差 **1.25e-7 m**、速度 3.0e-4 m/s、钟差 **0 s** |
-| D1 物理层约定 | 与独立开源模拟器 SignalSim 对拍（BCH、11+11 分组交织） | BCH 全空间 **2048/2048** 一致，交织 **2000/2000** 一致 |
+| D1 物理层编码/纠错/交织 | 按 ICD 5.1.3 图 5-2 LFSR 电路、表 5-2 纠错 ROM 与第 15 页 30-bit 交织公式的独立参考模型对拍 | 全 **32768/32768** 个 15-bit 字 syndrome/纠错一致；编码 **2048/2048**、交织 **2000/2000** 与全位置单比特恢复一致 |
+| 测试覆盖与示例可运行 | `moon test --enable-coverage` 行覆盖率；README 最小示例包外黑盒测试 | 核心库 `src/bds` **94.85%**、`webapi` **92.49%**；README 示例随 `moon test` 实际编译运行 |
 | 字段位域与 BCH 纠错表 | 与 gnss-sdr `Beidou_DNAV.h` / `decode_word` 交叉核对 | D1 字段 **39/39**、BCH 纠错表 **15/15** 一致 |
 
 详见 [docs/conformance.md](docs/conformance.md)。
@@ -45,16 +46,16 @@
 
 ## 快速开始
 
-要求：MoonBit CLI（`moon`）。作为依赖使用：
+要求：`moonc >= 1.0.0-rc3`（CI 有版本门禁断言，发布前在 `v1.0.0-rc3+59b6157b9` 实测通过）。作为依赖使用：
 
 ```bash
-moon add yydawx/moonsat@0.11.0
+moon add yydawx/moonsat@0.11.1
 ```
 
 本地开发与本仓库 CLI：
 
 ```bash
-moon test                     # 100 个测试（含 185 例真实星历对拍、100 例合成差分、D1 单比特精确恢复与深层 fuzz）
+moon test                     # 110 个测试（含 185 例真实星历对拍、100 例合成差分、全 32768 个 15-bit 字 BCH 纠错 ROM 对拍、README 示例黑盒测试与 fuzz）
 python3 scripts/test_fetch_nrt_bds.py  # 11 个 NRT 抓取合并离线单测（无网络）
 ./scripts/conformance.sh      # 用 RTKLIB C oracle 重生成全部差分夹具并跑测试（需 cc）
 
@@ -78,8 +79,10 @@ let eph : @bds.Ephemeris = {
   cuc: 1.0e-6, cus: 1.0e-6, crc: 200.0, crs: 200.0, cic: 1.0e-6, cis: 1.0e-6,
   toe: 3600.0, toes: 3600.0, toc: 3600.0, af0: 1.0e-5, af1: 0.0, af2: 0.0,
 }
-let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)、钟差 (s)
+let st = @bds.satellite_state(eph, 3600.0)   // st.x/y/z 为 ECEF 位置 (m)，st.vx/vy/vz 为速度 (m/s)，st.clock_bias 为钟差 (s)
 ```
+
+这段示例由包外黑盒测试 `src/bds/readme_example_test.mbt` 逐字同步，随 `moon test` 在 CI 实际编译运行。
 
 ## 核心模块与用法
 
@@ -145,7 +148,7 @@ let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)�
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
 | M0–M2 | 星历→轨道/钟差（RTKLIB 对拍）、B1I D1 解码（BCH+11+11 解交织+编码器往返）、几何/DOP/SVG | ✅ |
-| M3 | 物理层独立实现对拍（SignalSim）；真实广播星历参数对拍（M11 补齐）；真实空口比特采样仍开放 | ◐ |
+| M3 | 物理层规范参考模型对拍（ICD LFSR/纠错 ROM/交织公式）；真实广播星历参数对拍（M11 补齐）；真实空口比特采样仍开放 | ◐ |
 | M4–M5 | 流式组装器、星历选择器、金标准帧+fuzz；浏览器内 MoonBit→JS 现场解码 | ✅ |
 | M6–M8 | BDS-3 GEO PRN 59–63、解交织可视化、性能基准、Klobuchar+SPP、历书/URA/健康位/加权 DOP | ✅ |
 | M9–M10 | UTC 参数页与闰秒换算、扩展历书页 31–63、健康感知选星；D2 子帧 1 电文解码与组装 | ✅ |
@@ -154,7 +157,7 @@ let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)�
 
 ## 边界与非目标（诚实声明）
 
-- **物理层比特输入**：不做信号层捕获/跟踪与 NH 二次编码解扩；公开渠道未检索到真实 B1I 空口采样比特，物理层编码约定由 SignalSim 与金标准帧对拍保证。RINEX 是已解码的广播星历参数（用于验证参数→轨道→定位链路），不等同于原始空中比特。BCH(15,11) 为单纠错完备码，2 bit 及以上错误会被误纠到最近码字（规范本身限制，非检错码）。
+- **物理层比特输入**：不做信号层捕获/跟踪与 NH 二次编码解扩；公开渠道未检索到真实 B1I 空口采样比特，物理层编码约定由 ICD 5.1.3 图 5-2 LFSR、表 5-2 纠错 ROM 与交织公式独立参考模型对拍及金标准帧回归保证。RINEX 是已解码的广播星历参数（用于验证参数→轨道→定位链路），不等同于原始空中比特。BCH(15,11) 为单纠错完备码，2 bit 及以上错误会被误纠到最近码字（规范本身限制，非检错码）。
 - **D2 覆盖范围**：实现子帧 1 基本导航（星历/钟差/电离层），子帧 2–4（完好性/差分）与子帧 5（电离层格网/历书/时间偏移）未实现。
 - 不做精密星历/PPP/RTK；广播星历本身为米级精度等级。历书扩展页页 24 与扩展历书页解码按本页 AmID 直接判定，广播流里的 `AmEpID="11"` 门控由调用方负责。
 
@@ -169,18 +172,19 @@ let st = @bds.satellite_state(eph, 3600.0)   // ECEF 位置 (m)、速度 (m/s)�
 - **Geometry, DOP and positioning**: CGCS2000 transformations, look angles, (weighted) DOP, Klobuchar ionosphere model and Gauss-Newton single point positioning (`solve_spp`).
 - **Web demo**: static page (`web/`) where MoonBit compiled to JavaScript performs live D1 decoding and SPP positioning in the browser.
 
-Install from mooncakes with `moon add yydawx/moonsat@0.11.0`; run `moon test` for the full test and differential suite.
+Requires `moonc >= 1.0.0-rc3`. Install from mooncakes with `moon add yydawx/moonsat@0.11.1`; run `moon test` for the full test and differential suite (110 MoonBit tests plus 11 offline Python unit tests). Physical-layer coding is cross-checked against standalone reference models derived solely from BDS-SIS-ICD-B1I-3.0 (Fig. 5-2 LFSR, Table 5-2 ROM and the 30-bit interleave formula).
 
 ## 更多文档与引用
 
 - 设计与架构：[docs/design.md](docs/design.md) · 验证方法学：[docs/conformance.md](docs/conformance.md)
 - 申报书：[docs/proposal.md](docs/proposal.md) · 验收对照：[docs/submission.md](docs/submission.md) · 演示脚本：[docs/demo-script.md](docs/demo-script.md)
 - BDS B1I SIS ICD 3.0（2019-02）：<http://www.beidou.gov.cn/xt/gfxz/201902/P020190227592987952674.pdf>
-- RTKLIB：<https://github.com/tomojitakasu/RTKLIB> · SignalSim：<https://github.com/globsky/SignalSim> · gnss-sdr：<https://github.com/gnss-sdr/gnss-sdr>
+- RTKLIB：<https://github.com/tomojitakasu/RTKLIB> · gnss-sdr：<https://github.com/gnss-sdr/gnss-sdr>
 
 ## License and attribution
 
 - 本项目：**Apache-2.0**（见根目录 `LICENSE`）。
 - `vendor/rtklib_ref`：RTKLIB `eph2pos()` 最小改造 fork，BSD-2-Clause，Copyright (c) 2007-2021 T. Takasu，许可证见 `vendor/rtklib_ref/LICENSE.rtklib`，改动处以 `[moonsat]` 标注。
-- 位域交叉核对参考 gnss-sdr（GPL-3.0，仅读取字段位置表核对规范，未复制其代码）与 SignalSim（仅在对拍测试中对照其公开编码约定）。
+- 位域交叉核对参考 gnss-sdr（GPL-3.0，仅读取公开字段位置表核对 ICD 位号，未复制其代码）；物理层编码对拍模型全部按公开 BDS-SIS-ICD-B1I-3.0 规范公式与表格独立编写。
+- 溯源说明：早期开发曾查阅 SignalSim（仓库未附开源许可证，标注 `Copyright (C) 2020-2029 by Jun Mo, All rights reserved`）的公开编码约定做交叉核对；自 `0.11.1` 起测试已改为纯 ICD 独立参考模型，仓库不包含任何 SignalSim 移植代码。
 - 真实星历测试样本（`testdata/rinex_bds_sample.rnx`）来自 **IGS 国际 GNSS 服务**公开每日广播星历汇总文件 `BRDC00IGS_R`（经德国联邦测绘与地理信息局 BKG 公开 HTTPS 镜像 `igs.bkg.bund.de` 获取），仅截取其中 37 条北斗记录与头部长度用于离线测试与演示，使用请遵循 IGS 数据政策。

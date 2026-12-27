@@ -197,9 +197,13 @@ epochs rather than `tau = PR/c`. `web/` is published to GitHub Pages by
 ## M3: real data (partial)
 
 - Real captured B1I bit streams were not found in public data repositories.
-  Physical-layer conventions are instead verified against SignalSim (BCH
-  parity 2048/2048, 11+11 interleaving 2000/2000) plus the 900-bit golden
-  frame lock and a fuzz-lite guard.
+  Physical-layer conventions are verified against standalone reference
+  models derived directly from BDS-SIS-ICD-B1I-3.0: the Fig. 5-2 4-stage LFSR
+  encoder (all 2048 messages), exhaustive Table 5-2 ROM correction over all
+  32,768 15-bit words, and the doc p.15 30-bit interleave formula with 2000
+  random pairs and all-position single-bit error recovery — plus the 900-bit
+  golden frame lock and fuzz guards. (An earlier third-party simulator
+  cross-check without an open-source license was removed in `0.11.1`.)
 - Open: over-the-air bit capture (NH secondary coding / polarity) and D2
   subframes 2..4 (integrity / differential) and subframe 5 (ionosphere
   grid, almanac, time offsets). Real broadcast *parameters* are now
